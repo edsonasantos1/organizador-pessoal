@@ -1,4 +1,4 @@
-# Plano — Organizador Pessoal PWA (v4, só celular, sem Google Agenda)
+# Plano — Organizador Pessoal PWA (v5, só celular, sem Google)
 
 Rascunho revisado em 07/12/2026 após a conversa. Nada será construído antes da sua aprovação.
 
@@ -44,10 +44,10 @@ Alimentar várias ferramentas (Trello, Evernote, Google Agenda) cansa e, mesmo a
 - Pesquisa no topo (título, anotações e checklist) e botão Filtrar (status, data, etiquetas).
 - Tema claro, escuro ou do sistema.
 
-### 3. Google: backup no Drive
-- Criar o Client ID OAuth com você (passo a passo).
-- Backup automático do `database.json` no Drive e restauração em caso de troca ou perda do celular (sem sincronização entre aparelhos, o que simplifica bastante).
-- **Pronto quando:** o backup aparece no Drive e dá para restaurar em outro celular.
+### 3. Painel de etiquetas e backup no aparelho ✓ (09/12)
+- Tela inicial com até 7 cartões de etiquetas (contagem de notas pendentes, atrasadas e de hoje), ordem automática por quantidade ou personalizada arrastando, e barra "Ver todas" fixa acima da caixa de anotação. Tocar num cartão mostra só as notas da etiqueta.
+- **Google Drive descartado** (09/12): backup automático no próprio aparelho, de madrugada (na primeira abertura após 3h), semanal por padrão, com opção diária ou manual. 2 arquivos por tipo, substituindo o mais antigo. Restaurar, restaurar de arquivo e "Salvar cópia" (Compartilhar/Downloads).
+- Limite conhecido: um app web não grava sozinho numa pasta visível do celular nem roda com o app fechado. Se isso for necessário, a saída é empacotar como APK (Capacitor).
 
 ### 4. Publicação e migração
 - Publicar no GitHub Pages; instalar no Android.

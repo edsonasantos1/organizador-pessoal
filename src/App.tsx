@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Moon, Search, Settings, SlidersHorizontal, Star, X } from 'lucide-react';
+import { ChevronRight, LayoutGrid, Moon, Search, Settings, SlidersHorizontal, Star, X } from 'lucide-react';
 import { QuickCapture } from './components/QuickCapture';
 import { ItemCard } from './components/ItemCard';
 import { ItemEditor } from './components/ItemEditor';
@@ -10,6 +10,9 @@ import { Toast } from './components/Toast';
 import { WeekStrip } from './components/WeekStrip';
 import { DailyShutdown } from './components/DailyShutdown';
 import { shouldSuggestShutdown } from './lib/shutdown';
+import { TagDashboard } from './components/TagDashboard';
+import { runScheduledBackupIfDue } from './lib/backup';
+import { dashboardCards, loadCustomOrder, saveCustomOrder } from './lib/dashboard';
 import { groupItems, useAllItems, useTags, weekCounts } from './hooks/useItems';
 import { useTheme } from './hooks/useTheme';
 import { completeItem, reopenItem, restoreItem } from './db/database';
@@ -42,6 +45,8 @@ export default function App() {
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
   const [panel, setPanel] = useState<'filter' | 'settings' | 'shutdown' | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [view, setView] = useState<'painel' | 'lista'>('painel');
+  const [customOrder, setCustomOrder] = useState<string[] | null>(loadCustomOrder);
   const [toast, setToast] = useState<ToastState | null>(null);
   const timer = useRef<number | undefined>(undefined);
   // Recalcula "hoje" quando o app volta a ficar visível (ex.: aberto de um dia para o outro).
@@ -51,6 +56,33 @@ export default function App() {
     document.addEventListener('visibilitychange', onVis);
     return () => document.removeEventListener('visibilitychange', onVis);
   }, []);
+
+  // Voltar do Android na lista retorna ao painel.
+  useEffect(() => {
+    const onPop = () => {
+      if (!window.history.state?.lista) {
+        setView('painel');
+        setFilters(DEFAULT_FILTERS);
+      }
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  const openList = (f: Filters) => {
+    setFilters(f);
+    if (view !== 'lista') {
+      window.history.pushState({ lista: true }, '');
+      setView('lista');
+    }
+  };
+  const backToPanel = () => {
+    if (window.history.state?.lista) window.history.back();
+    else {
+      setView('painel');
+      setFilters(DEFAULT_FILTERS);
+    }
+  };
 
   const tagsById = useMemo(() => new Map(tags.map((t) => [t.id, t])), [tags]);
   const searching = query.trim().length > 0;
@@ -66,6 +98,9 @@ export default function App() {
     [items, effective.date, effective.status, effective.tags, query, weekMode, tick], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const counts = useMemo(() => weekCounts(groups), [groups]);
+  const showPanel = view === 'painel' && !searching;
+  const cards = useMemo(() => dashboardCards(items ?? [], tags, customOrder), [items, tags, customOrder, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pendingTotal = useMemo(() => (items ?? []).filter((i) => i.status !== 'concluido').length, [items]);
   const editing = editingId ? items?.find((i) => i.id === editingId) : undefined;
   const nFilters = activeFilterCount(filters);
 
@@ -75,6 +110,11 @@ export default function App() {
     timer.current = window.setTimeout(() => setToast(null), 4000);
   }, []);
   useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  // Backup agendado: confere ao abrir e sempre que o app volta para a tela.
+  useEffect(() => {
+    void runScheduledBackupIfDue().catch(() => undefined);
+  }, [tick]);
 
   const onToggle = async (item: OrganizerItem) => {
     if (item.status === 'concluido') {
@@ -95,9 +135,10 @@ export default function App() {
   const suggestShutdown = weekMode && panel !== 'shutdown' && shouldSuggestShutdown();
 
   const scrollToDay = (iso: string) => {
-    const el = document.getElementById(`grupo-${iso}`);
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    else showToast({ message: 'Nada marcado para esse dia.' });
+    if (!counts.get(iso)) return showToast({ message: 'Nada marcado para esse dia.' });
+    if (view === 'painel') openList(DEFAULT_FILTERS);
+    // Espera a lista aparecer antes de rolar.
+    window.setTimeout(() => document.getElementById(`grupo-${iso}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
   };
 
   return (
@@ -152,6 +193,15 @@ export default function App() {
         </div>
 
         <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 [scrollbar-width:none]">
+          {view === 'lista' && !searching && (
+            <button
+              type="button"
+              onClick={backToPanel}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1.5 text-sm font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-200"
+            >
+              <LayoutGrid size={15} /> Painel
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setPanel('filter')}
@@ -183,12 +233,12 @@ export default function App() {
         {weekMode && <WeekStrip counts={counts} onPick={scrollToDay} />}
       </header>
 
-      <main className="flex-1 overflow-y-auto overscroll-contain">
+      <main className="flex flex-1 flex-col overflow-y-auto overscroll-contain">
         {suggestShutdown && (
           <button
             type="button"
             onClick={() => setPanel('shutdown')}
-            className="mx-3 mt-3 flex w-[calc(100%-1.5rem)] items-center gap-3 rounded-xl bg-indigo-600 px-4 py-3 text-left text-white shadow-sm active:bg-indigo-700"
+            className="mx-3 mt-3 flex w-[calc(100%-1.5rem)] shrink-0 items-center gap-3 rounded-xl bg-indigo-600 px-4 py-3 text-left text-white shadow-sm active:bg-indigo-700"
           >
             <Moon size={22} className="shrink-0" />
             <span className="flex-1">
@@ -197,8 +247,20 @@ export default function App() {
             </span>
           </button>
         )}
-        {items && total === 0 && <Empty filtered={searching || nFilters > 0} />}
-        {total > 0 && (
+        {showPanel && items && (
+          <div className="min-h-0 flex-1 p-3">
+            <TagDashboard
+              cards={cards}
+              onOpen={(id) => openList({ ...DEFAULT_FILTERS, tags: [id] })}
+              onReorder={(ids) => {
+                saveCustomOrder(ids);
+                setCustomOrder(ids);
+              }}
+            />
+          </div>
+        )}
+        {!showPanel && items && total === 0 && <Empty filtered={searching || nFilters > 0} />}
+        {!showPanel && total > 0 && (
           <div className="space-y-5 px-3 py-4">
             {groups.map((s) => (
               <section key={s.key} id={s.date ? `grupo-${s.date}` : undefined} className="scroll-mt-2">
@@ -225,6 +287,21 @@ export default function App() {
         )}
       </main>
 
+      {showPanel && (
+        <div className="px-3 pb-2">
+          <button
+            type="button"
+            onClick={() => openList(DEFAULT_FILTERS)}
+            className="flex w-full items-center justify-between rounded-xl bg-white px-4 py-3 text-left shadow-sm ring-1 ring-slate-200 active:bg-slate-50 dark:bg-slate-800 dark:ring-slate-700 dark:active:bg-slate-700"
+          >
+            <span className="font-semibold text-slate-900 dark:text-slate-100">Ver todas</span>
+            <span className="flex items-center gap-1 text-sm text-slate-500 dark:text-slate-400">
+              {pendingTotal} {pendingTotal === 1 ? 'nota' : 'notas'} <ChevronRight size={18} />
+            </span>
+          </button>
+        </div>
+      )}
+
       <QuickCapture tags={tags} initialText={sharedText} onSaved={(title) => showToast({ message: `Anotado: ${title}` })} />
 
       {toast && <Toast message={toast.message} actionLabel={toast.undo ? 'Desfazer' : undefined} onAction={undo} />}
@@ -238,9 +315,22 @@ export default function App() {
           onDeleted={(prev) => showToast({ message: 'Excluído.', undo: prev })}
         />
       )}
-      {panel === 'filter' && <FilterSheet filters={filters} tags={tags} onChange={setFilters} onClose={() => setPanel(null)} />}
+      {panel === 'filter' && <FilterSheet filters={filters} tags={tags} onChange={openList} onClose={() => setPanel(null)} />}
       {panel === 'shutdown' && items && <DailyShutdown items={items} onClose={() => setPanel(null)} />}
-      {panel === 'settings' && <SettingsSheet theme={theme} onTheme={setTheme} tags={tags} onClose={() => setPanel(null)} />}
+      {panel === 'settings' && (
+        <SettingsSheet
+          theme={theme}
+          onTheme={setTheme}
+          tags={tags}
+          customOrder={customOrder !== null}
+          onResetOrder={() => {
+            saveCustomOrder(null);
+            setCustomOrder(null);
+          }}
+          onMessage={(m) => showToast({ message: m })}
+          onClose={() => setPanel(null)}
+        />
+      )}
     </div>
   );
 }

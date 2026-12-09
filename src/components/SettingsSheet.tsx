@@ -5,11 +5,15 @@ import { TAG_COLORS, TAG_DOT } from '../lib/tags';
 import { createTag, deleteTag, updateTag } from '../db/database';
 import type { ThemeChoice } from '../hooks/useTheme';
 import { Sheet } from './Sheet';
+import { BackupSettings } from './BackupSettings';
 
 interface Props {
   theme: ThemeChoice;
   onTheme: (t: ThemeChoice) => void;
   tags: Tag[];
+  customOrder: boolean;
+  onResetOrder: () => void;
+  onMessage: (m: string) => void;
   onClose: () => void;
 }
 
@@ -85,7 +89,7 @@ function TagRow({ tag }: { tag: Tag }) {
   );
 }
 
-export function SettingsSheet({ theme, onTheme, tags, onClose }: Props) {
+export function SettingsSheet({ theme, onTheme, tags, customOrder, onResetOrder, onMessage, onClose }: Props) {
   const [newName, setNewName] = useState('');
   const themes: Array<{ id: ThemeChoice; label: string; icon: typeof Sun }> = [
     { id: 'claro', label: 'Claro', icon: Sun },
@@ -122,6 +126,26 @@ export function SettingsSheet({ theme, onTheme, tags, onClose }: Props) {
               </button>
             ))}
           </div>
+        </section>
+
+        <section>
+          <span className={label}>Painel</span>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            Mostra até 7 etiquetas. {customOrder ? 'Você está usando a sua ordem (arrastando os cartões).' : 'Ordem automática: mais notas primeiro. Segure e arraste um cartão para mudar.'}
+          </p>
+          {customOrder && (
+            <button
+              type="button"
+              onClick={onResetOrder}
+              className="mt-2 rounded-xl bg-slate-100 px-3 py-2 text-sm font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-200"
+            >
+              Voltar à ordem automática
+            </button>
+          )}
+        </section>
+
+        <section>
+          <BackupSettings onMessage={onMessage} />
         </section>
 
         <section>

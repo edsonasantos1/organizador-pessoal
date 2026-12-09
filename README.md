@@ -1,7 +1,7 @@
 # Organizador Pessoal
 
 App para celular (PWA) que junta tudo em um lugar só: anote rápido, veja a semana e feche o dia em paz.
-Funciona offline. Os dados ficam no próprio celular (e, a partir do passo 3, com backup no seu Google Drive).
+Funciona offline. Os dados ficam no próprio celular, com backup automático no aparelho (Ajustes → Backup).
 
 ## Como anotar
 Digite do seu jeito e toque em enviar:

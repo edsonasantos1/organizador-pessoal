@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
-import { ArrowRight, Check, CloudOff, Hourglass, Moon, Repeat, Star } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowRight, Check, HardDrive, Hourglass, Moon, Repeat, Star } from 'lucide-react';
 import type { OrganizerItem } from '../types/organizer';
 import { completeItem, updateItem } from '../db/database';
 import { addDays, friendlyDate, startOfDay, toISODate } from '../lib/dates';
 import { nextOccurrence } from '../lib/recurrence';
 import { markShutdownDone } from '../lib/shutdown';
+import { getFrequency, listBackups } from '../lib/backup';
 import { Sheet } from './Sheet';
 
 interface Props {
@@ -19,6 +20,10 @@ const row = 'flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 dark:bg-sl
 /** Revisão antes de dormir: resolver o que ficou de hoje, ver amanhã, escolher 3 prioridades e soltar o resto. */
 export function DailyShutdown({ items, onClose }: Props) {
   const [finished, setFinished] = useState(false);
+  const [lastBackup, setLastBackup] = useState<number | null>(null);
+  useEffect(() => {
+    void listBackups().then((l) => setLastBackup(l[0]?.createdAt ?? null)).catch(() => undefined);
+  }, []);
   const now = new Date();
   const today = toISODate(startOfDay(now));
   const tomorrow = toISODate(addDays(now, 1));
@@ -197,8 +202,15 @@ export function DailyShutdown({ items, onClose }: Props) {
         </section>
 
         <section className="flex items-start gap-2 rounded-xl bg-slate-50 px-3 py-3 text-sm text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-          <CloudOff size={18} className="mt-0.5 shrink-0" />
-          <span>Tudo está salvo neste celular. O backup no Google Drive chega no próximo passo.</span>
+          <HardDrive size={18} className="mt-0.5 shrink-0" />
+          <span>
+            Tudo está salvo neste celular.{' '}
+            {lastBackup
+              ? `Último backup: ${new Intl.DateTimeFormat('pt-BR', { weekday: 'long', hour: '2-digit', minute: '2-digit' }).format(lastBackup)}.`
+              : getFrequency() === 'manual'
+                ? 'Nenhum backup ainda. Faça um em Ajustes.'
+                : 'O primeiro backup automático acontece de madrugada.'}
+          </span>
         </section>
       </div>
     </Sheet>

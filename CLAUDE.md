@@ -153,7 +153,8 @@ Ver `PLANO.md` para o plano completo.
 - **Minha Semana** (`groupItems` em `hooks/useItems.ts`): Prioridades de hoje, Atrasados, um grupo por dia dos próximos 7 dias (com repetições projetadas como prévia tracejada), Mais adiante, Sem data. Faixa `WeekStrip` rola até o dia.
 - **Fechamento do Dia** (`DailyShutdown.tsx`, botão da lua; convite a partir das 18h): resolver pendências de hoje (Feito/Amanhã), ver amanhã, escolher até 3 prioridades (`item.priorityDate` = amanhã), lista de Aguardando, "Encerrar o dia" grava a data em localStorage.
 - Nota tem `checklist` (ações), edição completa em `ItemEditor`, pesquisa e filtros (`lib/filter.ts`), tema claro/escuro/sistema (`hooks/useTheme.ts`, classe `dark` no `<html>`).
-- **Google Drive = backup e restauração**, sem sincronização entre aparelhos.
+- **Sem Google Drive.** Backup no aparelho (`lib/backup.ts`): arquivos JSON no Origin Private File System, pasta `backups/`, 2 vagas por tipo (diario, semanal, manual) + 1 `seguranca` antes de restaurar. Agendado às 3h, executado na primeira abertura após o horário. Nunca faz backup automático com o banco vazio.
+- **Painel** (`TagDashboard.tsx`, `lib/dashboard.ts`): tela inicial com até 7 cartões de etiquetas (pendentes), ordem por quantidade ou personalizada (arrastar com @dnd-kit, salva em localStorage), barra "Ver todas". Cartão abre a lista filtrada; Voltar/"Painel" retorna.
 - Hospedagem: GitHub Pages em `/organizador-pessoal/` (base do Vite), deploy por GitHub Actions.
 
 ## 8. Variáveis de Ambiente e Convenções
