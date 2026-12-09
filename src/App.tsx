@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronRight, LayoutGrid, Moon, Search, Settings, SlidersHorizontal, Star, X } from 'lucide-react';
+import { ChevronRight, HardDriveDownload, LayoutGrid, Moon, Search, Settings, SlidersHorizontal, Star, X } from 'lucide-react';
 import { QuickCapture } from './components/QuickCapture';
 import { ItemCard } from './components/ItemCard';
 import { ItemEditor } from './components/ItemEditor';
@@ -11,7 +11,7 @@ import { WeekStrip } from './components/WeekStrip';
 import { DailyShutdown } from './components/DailyShutdown';
 import { shouldSuggestShutdown } from './lib/shutdown';
 import { TagDashboard } from './components/TagDashboard';
-import { runScheduledBackupIfDue } from './lib/backup';
+import { backupOverdueDays, notifyBackupOverdue, registerPeriodicCheck, runScheduledBackupIfDue, writeBackup } from './lib/backup';
 import { dashboardCards, loadCustomOrder, saveCustomOrder } from './lib/dashboard';
 import { groupItems, useAllItems, useTags, weekCounts } from './hooks/useItems';
 import { useTheme } from './hooks/useTheme';
@@ -43,7 +43,13 @@ export default function App() {
   const [sharedText] = useState(readSharedText);
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
-  const [panel, setPanel] = useState<'filter' | 'settings' | 'shutdown' | null>(null);
+  // Tocar na notificação de backup abre o app com ?backup: vai direto para Ajustes.
+  const [panel, setPanel] = useState<'filter' | 'settings' | 'shutdown' | null>(() => {
+    if (!new URLSearchParams(window.location.search).has('backup')) return null;
+    window.history.replaceState(null, '', window.location.pathname);
+    return 'settings';
+  });
+  const [overdueDays, setOverdueDays] = useState<number | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [view, setView] = useState<'painel' | 'lista'>('painel');
   const [customOrder, setCustomOrder] = useState<string[] | null>(loadCustomOrder);
@@ -112,9 +118,21 @@ export default function App() {
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
   // Backup agendado: confere ao abrir e sempre que o app volta para a tela.
+  // Depois, se estiver há 7 dias ou mais sem backup, mostra o aviso e manda a notificação (no máximo 1 por semana).
+  const checkBackup = useCallback(async () => {
+    try {
+      await runScheduledBackupIfDue();
+      const days = await backupOverdueDays();
+      setOverdueDays(days);
+      if (days !== null) await notifyBackupOverdue(days);
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') await registerPeriodicCheck();
+    } catch {
+      // sem suporte a arquivos no navegador: ignora
+    }
+  }, []);
   useEffect(() => {
-    void runScheduledBackupIfDue().catch(() => undefined);
-  }, [tick]);
+    void checkBackup();
+  }, [tick, checkBackup]);
 
   const onToggle = async (item: OrganizerItem) => {
     if (item.status === 'concluido') {
@@ -247,6 +265,30 @@ export default function App() {
             </span>
           </button>
         )}
+        {overdueDays !== null && !searching && (
+          <div className="mx-3 mt-3 flex shrink-0 items-center gap-3 rounded-xl bg-amber-100 px-4 py-3 text-amber-900 dark:bg-amber-900/50 dark:text-amber-100">
+            <HardDriveDownload size={22} className="shrink-0" />
+            <span className="flex-1 text-sm">
+              <span className="block font-semibold">Faz {overdueDays} dias sem backup</span>
+              Garanta suas notas em um toque.
+            </span>
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await writeBackup('manual');
+                  showToast({ message: 'Backup feito.' });
+                } catch {
+                  showToast({ message: 'Não foi possível fazer o backup.' });
+                }
+                void checkBackup();
+              }}
+              className="shrink-0 rounded-lg bg-amber-600 px-3 py-2 text-sm font-semibold text-white active:bg-amber-700"
+            >
+              Fazer agora
+            </button>
+          </div>
+        )}
         {showPanel && items && (
           <div className="min-h-0 flex-1 p-3">
             <TagDashboard
@@ -328,7 +370,10 @@ export default function App() {
             setCustomOrder(null);
           }}
           onMessage={(m) => showToast({ message: m })}
-          onClose={() => setPanel(null)}
+          onClose={() => {
+            setPanel(null);
+            void checkBackup();
+          }}
         />
       )}
     </div>

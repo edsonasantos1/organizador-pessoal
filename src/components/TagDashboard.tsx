@@ -45,7 +45,7 @@ function Card({ s, wide, onOpen }: { s: TagStats; wide: boolean; onOpen: () => v
   );
 }
 
-/** Painel com até 7 cartões de etiquetas. Toque abre as notas da etiqueta; segurar e arrastar muda a ordem. */
+/** Painel com até 6 cartões de etiquetas. Toque abre as notas da etiqueta; segurar e arrastar muda a ordem. */
 export function TagDashboard({ cards, onOpen, onReorder }: Props) {
   const [ids, setIds] = useState<string[] | null>(null);
   const order = ids && ids.length === cards.length && ids.every((id) => cards.some((c) => c.tag.id === id))

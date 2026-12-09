@@ -131,7 +131,7 @@ export function SettingsSheet({ theme, onTheme, tags, customOrder, onResetOrder,
         <section>
           <span className={label}>Painel</span>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Mostra até 7 etiquetas. {customOrder ? 'Você está usando a sua ordem (arrastando os cartões).' : 'Ordem automática: mais notas primeiro. Segure e arraste um cartão para mudar.'}
+            Mostra até 6 etiquetas. {customOrder ? 'Você está usando a sua ordem (arrastando os cartões).' : 'Ordem automática: mais notas primeiro. Segure e arraste um cartão para mudar.'}
           </p>
           {customOrder && (
             <button

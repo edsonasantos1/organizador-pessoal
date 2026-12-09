@@ -7,6 +7,7 @@ import { DEFAULT_TAGS, TAG_COLORS, findTag } from '../lib/tags';
 export const db = new Dexie('OrganizadorPessoal') as Dexie & {
   items: EntityTable<OrganizerItem, 'id'>;
   tags: EntityTable<Tag, 'id'>;
+  meta: EntityTable<{ key: string; value: number }, 'key'>;
 };
 
 db.version(1).stores({
@@ -34,6 +35,9 @@ db.version(2)
         delete item.context;
       });
   });
+
+// v3: tabela de metadados (data do último backup, último aviso), lida também pelo service worker.
+db.version(3).stores({ meta: 'key' });
 
 db.on('populate', async (tx) => {
   await tx.table('tags').bulkAdd(defaultTags());
@@ -152,4 +156,14 @@ export async function toggleChecklistEntry(item: OrganizerItem, entryId: string)
     c.id === entryId ? { ...c, done: !c.done } : c,
   );
   await updateItem(item.id, { checklist });
+}
+
+// ---------- Metadados ----------
+
+export async function getMeta(key: string): Promise<number | undefined> {
+  return (await db.meta.get(key))?.value;
+}
+
+export async function setMeta(key: string, value: number): Promise<void> {
+  await db.meta.put({ key, value });
 }

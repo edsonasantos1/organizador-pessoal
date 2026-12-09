@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { HardDriveDownload, RotateCcw, Share2, Upload } from 'lucide-react';
+import { Bell, BellOff, HardDriveDownload, RotateCcw, Share2, Upload } from 'lucide-react';
 import {
-  KIND_LABELS, backupSupported, exportBackup, getFrequency, importBackupFile, listBackups, restoreBackup, setFrequency,
+  KIND_LABELS, backupSupported, enableBackupReminders, exportBackup, getFrequency, importBackupFile, listBackups, restoreBackup, setFrequency,
   writeBackup, type BackupFrequency, type BackupInfo,
 } from '../lib/backup';
 
@@ -22,6 +22,9 @@ export function BackupSettings({ onMessage }: { onMessage: (m: string) => void }
   const [confirm, setConfirm] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [perm, setPerm] = useState<NotificationPermission | 'unsupported'>(
+    typeof Notification === 'undefined' ? 'unsupported' : Notification.permission,
+  );
 
   const refresh = () => void listBackups().then(setList);
   useEffect(refresh, []);
@@ -70,6 +73,26 @@ export function BackupSettings({ onMessage }: { onMessage: (m: string) => void }
           ? 'Backup só quando você tocar em "Fazer backup agora".'
           : `Feito ${freq === 'diario' ? 'todo dia' : 'uma vez por semana'} de madrugada (na primeira vez que você abrir o app depois das 3h). Ficam guardados os 2 mais recentes de cada tipo.`}
       </p>
+
+      <div className="mt-3 flex items-start gap-3 rounded-xl bg-slate-50 px-3 py-3 dark:bg-slate-800">
+        {perm === 'granted' ? <Bell size={18} className="mt-0.5 shrink-0 text-emerald-600" /> : <BellOff size={18} className="mt-0.5 shrink-0 text-slate-400" />}
+        <div className="flex-1 text-sm text-slate-600 dark:text-slate-300">
+          <p className="font-medium text-slate-900 dark:text-slate-100">Aviso semanal de backup</p>
+          {perm === 'granted' && <p>Ativado. Se ficar 7 dias sem backup, você recebe uma notificação (no máximo uma por semana).</p>}
+          {perm === 'default' && <p>Receba uma notificação se ficar 7 dias sem backup.</p>}
+          {perm === 'denied' && <p>Notificações bloqueadas. Libere em Configurações do Android → Apps → Organizador → Notificações. O aviso continua aparecendo dentro do app.</p>}
+          {perm === 'unsupported' && <p>Este navegador não mostra notificações. O aviso aparece dentro do app.</p>}
+        </div>
+        {perm === 'default' && (
+          <button
+            type="button"
+            onClick={() => void enableBackupReminders().then(setPerm)}
+            className="shrink-0 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white"
+          >
+            Ativar
+          </button>
+        )}
+      </div>
 
       <button
         type="button"

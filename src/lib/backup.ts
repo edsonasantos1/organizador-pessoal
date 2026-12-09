@@ -1,4 +1,4 @@
-import { db } from '../db/database';
+import { db, getMeta, setMeta } from '../db/database';
 import type { OrganizerItem, Tag } from '../types/organizer';
 
 /**
@@ -99,6 +99,7 @@ export async function writeBackup(kind: BackupKind): Promise<BackupInfo> {
   await w.write(text);
   await w.close();
   localStorage.setItem(LAST_KEY + kind, String(payload.createdAt));
+  if (kind !== 'seguranca') await setMeta('lastBackupAt', payload.createdAt);
   return { name: target, kind, createdAt: payload.createdAt, notes: payload.items.filter((i) => !i.deleted).length, size: text.length };
 }
 
@@ -212,4 +213,67 @@ export async function runScheduledBackupIfDue(now = new Date()): Promise<BackupI
   // Nunca troca um backup bom por um banco vazio.
   if ((await db.items.filter((i) => !i.deleted).count()) === 0) return null;
   return writeBackup(kind);
+}
+
+// ---------- Aviso de backup atrasado ----------
+
+export const REMINDER_DAYS = 7;
+
+/** Data do último backup (de qualquer tipo, exceto o de segurança). */
+export async function lastBackupAt(): Promise<number> {
+  const meta = await getMeta('lastBackupAt');
+  if (meta) return meta;
+  // Backups feitos antes desta versão: procura nos arquivos.
+  const list = (await listBackups()).filter((b) => b.kind !== 'seguranca');
+  const last = list[0]?.createdAt ?? 0;
+  if (last) await setMeta('lastBackupAt', last);
+  return last;
+}
+
+/**
+ * Dias sem backup, ou null se não há motivo para avisar.
+ * Sem nenhum backup, conta a partir da primeira nota (só avisa quem já usa o app há 7 dias).
+ */
+export async function backupOverdueDays(now = Date.now()): Promise<number | null> {
+  let since = await lastBackupAt();
+  if (!since) {
+    const first = await db.items.orderBy('updatedAt').first();
+    if (!first) return null;
+    since = Math.min(...(await db.items.toArray()).map((i) => i.createdAt));
+  }
+  const days = Math.floor((now - since) / DAY);
+  return days >= REMINDER_DAYS ? days : null;
+}
+
+/** Notificação do Android no máximo uma vez por semana. */
+export async function notifyBackupOverdue(days: number, now = Date.now()): Promise<boolean> {
+  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return false;
+  const lastReminder = (await getMeta('lastReminderAt')) ?? 0;
+  if (now - lastReminder < REMINDER_DAYS * DAY) return false;
+  const reg = await navigator.serviceWorker?.getRegistration();
+  const title = 'Organizador: faça um backup';
+  const body = `Faz ${days} dias sem backup das suas notas. Toque para abrir e fazer agora.`;
+  if (reg) await reg.showNotification(title, { body, icon: 'pwa-192x192.png', badge: 'pwa-192x192.png', tag: 'backup', data: { url: './?backup' } });
+  else new Notification(title, { body });
+  await setMeta('lastReminderAt', now);
+  return true;
+}
+
+/** Pede permissão de notificação e agenda a verificação em segundo plano (quando o Chrome permitir). */
+export async function enableBackupReminders(): Promise<NotificationPermission | 'unsupported'> {
+  if (typeof Notification === 'undefined') return 'unsupported';
+  const perm = await Notification.requestPermission();
+  if (perm === 'granted') await registerPeriodicCheck();
+  return perm;
+}
+
+export async function registerPeriodicCheck(): Promise<void> {
+  try {
+    const reg = (await navigator.serviceWorker?.ready) as ServiceWorkerRegistration & {
+      periodicSync?: { register: (tag: string, o: { minInterval: number }) => Promise<void> };
+    };
+    await reg?.periodicSync?.register('verificar-backup', { minInterval: DAY });
+  } catch {
+    // Chrome só libera a verificação em segundo plano para apps instalados e usados com frequência.
+  }
 }

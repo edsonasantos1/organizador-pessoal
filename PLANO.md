@@ -44,8 +44,9 @@ Alimentar várias ferramentas (Trello, Evernote, Google Agenda) cansa e, mesmo a
 - Tema claro, escuro ou do sistema.
 
 ### 3. Painel de etiquetas e backup no aparelho ✓ (09/12)
-- Tela inicial com até 7 cartões de etiquetas (contagem de notas pendentes, atrasadas e de hoje), ordem automática por quantidade ou personalizada arrastando, e barra "Ver todas" fixa acima da caixa de anotação. Tocar num cartão mostra só as notas da etiqueta.
+- Tela inicial com até 6 cartões de etiquetas (contagem de notas pendentes, atrasadas e de hoje), ordem automática por quantidade ou personalizada arrastando, e barra "Ver todas" fixa acima da caixa de anotação. Tocar num cartão mostra só as notas da etiqueta.
 - **Google Drive descartado** (09/12): backup automático no próprio aparelho, de madrugada (na primeira abertura após 3h), semanal por padrão, com opção diária ou manual. 2 arquivos por tipo, substituindo o mais antigo. Restaurar, restaurar de arquivo e "Salvar cópia" (Compartilhar/Downloads).
+- Aviso semanal (09/12): se ficar 7 dias sem backup, faixa no app e notificação do Android (no máximo 1 por semana).
 - Limite conhecido: um app web não grava sozinho numa pasta visível do celular nem roda com o app fechado. Se isso for necessário, a saída é empacotar como APK (Capacitor).
 
 ### 4. Publicação e migração
