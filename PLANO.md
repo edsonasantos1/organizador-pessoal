@@ -14,7 +14,6 @@ Alimentar várias ferramentas (Trello, Evernote, Google Agenda) cansa e, mesmo a
 ## Decisões já tomadas
 - Contextos: `atualizacao_ingles` e `saude_caminhada` (nomes da especificação).
 - **Só celular Android** (sem versão para computador). Layout pensado para uma mão. Hospedagem no GitHub Pages (necessária para instalar o app).
-- Client ID OAuth: ainda não existe, será criado com guia no passo 3.
 - **Sem Google Agenda** (08/12): o app é consultado todo dia, então não precisa de lembretes nem de vínculo com a Agenda.
 
 ## Mudanças em relação à v1
