@@ -1,30 +1,45 @@
-import { Check, Clock, Repeat, Trash2 } from 'lucide-react';
-import type { OrganizerItem } from '../types/organizer';
-import { CONTEXT_COLORS, CONTEXT_LABELS } from '../types/organizer';
+import { Check, CheckSquare, Clock, Hourglass, Repeat, StickyNote } from 'lucide-react';
+import type { OrganizerItem, Tag } from '../types/organizer';
 import { friendlyDate } from '../lib/dates';
 import { recurrenceLabel } from '../lib/recurrence';
+import { TagChip } from './TagChip';
 
 interface Props {
   item: OrganizerItem;
+  tagsById: Map<string, Tag>;
   showDate?: boolean;
-  onComplete: (item: OrganizerItem) => void;
-  onDelete: (item: OrganizerItem) => void;
+  onToggle: (item: OrganizerItem) => void;
+  onOpen: (item: OrganizerItem) => void;
 }
 
-export function ItemCard({ item, showDate, onComplete, onDelete }: Props) {
+export function ItemCard({ item, tagsById, showDate, onToggle, onOpen }: Props) {
+  const done = item.status === 'concluido';
+  const checklist = item.checklist ?? [];
+  const checked = checklist.filter((c) => c.done).length;
+
   return (
-    <li className="flex items-start gap-3 rounded-xl bg-white px-3 py-2.5 shadow-sm ring-1 ring-slate-200">
+    <li className="flex items-start gap-3 rounded-xl bg-white px-3 py-2.5 shadow-sm ring-1 ring-slate-200 dark:bg-slate-800 dark:ring-slate-700">
       <button
         type="button"
-        onClick={() => onComplete(item)}
-        aria-label={`Concluir: ${item.title}`}
-        className="group mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 border-slate-300 transition active:scale-90 active:border-emerald-500 active:bg-emerald-500"
+        onClick={() => onToggle(item)}
+        aria-label={done ? `Reabrir: ${item.title}` : `Concluir: ${item.title}`}
+        className={`group mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition active:scale-90 ${
+          done
+            ? 'border-emerald-500 bg-emerald-500'
+            : 'border-slate-300 active:border-emerald-500 active:bg-emerald-500 dark:border-slate-500'
+        }`}
       >
-        <Check size={14} className="text-white opacity-0 group-active:opacity-100" />
+        <Check size={14} className={`text-white ${done ? '' : 'opacity-0 group-active:opacity-100'}`} />
       </button>
-      <div className="min-w-0 flex-1">
-        <p className="break-words text-[15px] leading-snug text-slate-900">{item.title}</p>
-        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+      <button type="button" onClick={() => onOpen(item)} className="min-w-0 flex-1 text-left" aria-label={`Abrir: ${item.title}`}>
+        <p
+          className={`break-words text-[15px] leading-snug ${
+            done ? 'text-slate-400 line-through dark:text-slate-500' : 'text-slate-900 dark:text-slate-100'
+          }`}
+        >
+          {item.title}
+        </p>
+        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
           {showDate && item.dueDate && <span>{friendlyDate(item.dueDate)}</span>}
           {item.dueTime && (
             <span className="inline-flex items-center gap-0.5">
@@ -32,24 +47,26 @@ export function ItemCard({ item, showDate, onComplete, onDelete }: Props) {
             </span>
           )}
           {item.recurrence && (
-            <span className="inline-flex items-center gap-0.5 text-purple-700">
+            <span className="inline-flex items-center gap-0.5 text-purple-700 dark:text-purple-300">
               <Repeat size={12} /> {recurrenceLabel(item.recurrence)}
             </span>
           )}
-          {item.context !== 'inbox' && (
-            <span className={`rounded-full px-1.5 py-px font-medium ${CONTEXT_COLORS[item.context]}`}>
-              {CONTEXT_LABELS[item.context]}
+          {item.status === 'aguardando' && (
+            <span className="inline-flex items-center gap-0.5 text-orange-700 dark:text-orange-300">
+              <Hourglass size={12} /> {item.waitingFor ? `Aguardando ${item.waitingFor}` : 'Aguardando'}
             </span>
           )}
+          {checklist.length > 0 && (
+            <span className={`inline-flex items-center gap-0.5 ${checked === checklist.length ? 'text-emerald-600 dark:text-emerald-400' : ''}`}>
+              <CheckSquare size={12} /> {checked}/{checklist.length}
+            </span>
+          )}
+          {item.notes?.trim() && <StickyNote size={12} aria-label="Tem anotações" />}
+          {item.tags.map((id) => {
+            const tag = tagsById.get(id);
+            return tag ? <TagChip key={id} tag={tag} /> : null;
+          })}
         </div>
-      </div>
-      <button
-        type="button"
-        onClick={() => onDelete(item)}
-        aria-label={`Excluir: ${item.title}`}
-        className="-mr-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-400 active:bg-slate-100 active:text-rose-600"
-      >
-        <Trash2 size={16} />
       </button>
     </li>
   );

@@ -1,10 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Search, Settings, SlidersHorizontal, X } from 'lucide-react';
 import { QuickCapture } from './components/QuickCapture';
-import { ItemList } from './components/ItemList';
+import { ItemCard } from './components/ItemCard';
+import { ItemEditor } from './components/ItemEditor';
+import { FilterSheet } from './components/FilterSheet';
+import { SettingsSheet } from './components/SettingsSheet';
+import { TagChip } from './components/TagChip';
 import { Toast } from './components/Toast';
-import { useItemGroups } from './hooks/useItems';
-import { completeItem, deleteItem, restoreItem } from './db/database';
-import type { OrganizerItem } from './types/organizer';
+import { groupItems, useAllItems, useTags } from './hooks/useItems';
+import { useTheme } from './hooks/useTheme';
+import { completeItem, reopenItem, restoreItem } from './db/database';
+import { DATE_FILTER_LABELS, DEFAULT_FILTERS, activeFilterCount, applyFilters, type Filters } from './lib/filter';
+import { SIMPLE_STATUS_LABELS, type OrganizerItem } from './types/organizer';
 
 interface ToastState {
   message: string;
@@ -20,31 +27,44 @@ function readSharedText(): string {
   if (params.has('title') || params.has('text') || params.has('url')) {
     window.history.replaceState(null, '', window.location.pathname);
   }
-  // Evita repetir o link quando o app de origem já o colocou dentro do texto.
   return [...new Set(parts)].join(' ').trim();
 }
 
 export default function App() {
-  const groups = useItemGroups();
+  const items = useAllItems();
+  const tags = useTags();
+  const [theme, setTheme] = useTheme();
   const [sharedText] = useState(readSharedText);
+  const [query, setQuery] = useState('');
+  const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
+  const [panel, setPanel] = useState<'filter' | 'settings' | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   const timer = useRef<number | undefined>(undefined);
+
+  const tagsById = useMemo(() => new Map(tags.map((t) => [t.id, t])), [tags]);
+  const searching = query.trim().length > 0;
+  // Na pesquisa, procura também nos concluídos.
+  const effective = searching && filters.status === 'afazer' ? { ...filters, status: 'todos' as const } : filters;
+  const groups = useMemo(() => groupItems(applyFilters(items ?? [], effective, query)), [items, effective.date, effective.status, effective.tags, query]); // eslint-disable-line react-hooks/exhaustive-deps
+  const editing = editingId ? items?.find((i) => i.id === editingId) : undefined;
+  const nFilters = activeFilterCount(filters);
 
   const showToast = useCallback((t: ToastState) => {
     window.clearTimeout(timer.current);
     setToast(t);
     timer.current = window.setTimeout(() => setToast(null), 4000);
   }, []);
-
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
-  const onComplete = async (item: OrganizerItem) => {
-    const prev = await completeItem(item);
-    showToast({ message: item.recurrence ? 'Feito. Próxima data agendada.' : 'Concluído.', undo: prev });
-  };
-  const onDelete = async (item: OrganizerItem) => {
-    const prev = await deleteItem(item);
-    showToast({ message: 'Excluído.', undo: prev });
+  const onToggle = async (item: OrganizerItem) => {
+    if (item.status === 'concluido') {
+      const prev = await reopenItem(item);
+      showToast({ message: 'Reaberto.', undo: prev });
+    } else {
+      const prev = await completeItem(item);
+      showToast({ message: item.recurrence ? 'Feito. Próxima data agendada.' : 'Concluído.', undo: prev });
+    }
   };
   const undo = async () => {
     if (toast?.undo) await restoreItem(toast.undo);
@@ -52,23 +72,149 @@ export default function App() {
   };
 
   const today = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
+  const total = groups.reduce((n, g) => n + g.items.length, 0);
 
   return (
-    <div className="mx-auto flex h-dvh max-w-md flex-col bg-slate-50">
-      <header className="flex items-center border-b border-slate-200 bg-white px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3">
-        <div>
-          <h1 className="text-lg font-bold text-slate-900">Organizador</h1>
-          <p className="text-xs text-slate-500">{today.charAt(0).toUpperCase() + today.slice(1)}</p>
+    <div className="mx-auto flex h-dvh max-w-md flex-col bg-slate-50 dark:bg-slate-950">
+      <header className="space-y-2.5 border-b border-slate-200 bg-white px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-lg font-bold text-slate-900 dark:text-slate-100">Organizador</h1>
+            <p className="text-xs text-slate-500 dark:text-slate-400">{today.charAt(0).toUpperCase() + today.slice(1)}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setPanel('settings')}
+            aria-label="Ajustes"
+            className="-mr-2 flex h-10 w-10 items-center justify-center rounded-full text-slate-500 active:bg-slate-100 dark:text-slate-400 dark:active:bg-slate-800"
+          >
+            <Settings size={20} />
+          </button>
+        </div>
+
+        <div className="relative">
+          <Search size={18} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-400" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Pesquisar notas"
+            aria-label="Pesquisar notas"
+            enterKeyHint="search"
+            className="w-full rounded-xl bg-slate-100 py-2.5 pr-9 pl-10 text-base text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-300 dark:bg-slate-800 dark:text-slate-100 dark:focus:bg-slate-800 dark:focus:ring-sky-800 [&::-webkit-search-cancel-button]:hidden"
+          />
+          {searching && (
+            <button
+              type="button"
+              onClick={() => setQuery('')}
+              aria-label="Limpar pesquisa"
+              className="absolute top-1/2 right-2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 active:bg-slate-200 dark:active:bg-slate-700"
+            >
+              <X size={16} />
+            </button>
+          )}
+        </div>
+
+        <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 [scrollbar-width:none]">
+          <button
+            type="button"
+            onClick={() => setPanel('filter')}
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium ${
+              nFilters
+                ? 'bg-sky-600 text-white'
+                : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200'
+            }`}
+          >
+            <SlidersHorizontal size={15} /> Filtrar{nFilters ? ` · ${nFilters}` : ''}
+          </button>
+          {filters.status !== 'afazer' && (
+            <ActiveChip onRemove={() => setFilters({ ...filters, status: 'afazer' })}>
+              {filters.status === 'todos' ? 'Todos os status' : SIMPLE_STATUS_LABELS[filters.status]}
+            </ActiveChip>
+          )}
+          {filters.date !== 'todas' && (
+            <ActiveChip onRemove={() => setFilters({ ...filters, date: 'todas' })}>{DATE_FILTER_LABELS[filters.date]}</ActiveChip>
+          )}
+          {filters.tags.map((id) => {
+            const t = tagsById.get(id);
+            return t ? (
+              <span key={id} className="shrink-0">
+                <TagChip tag={t} size="md" selected onClick={() => setFilters({ ...filters, tags: filters.tags.filter((x) => x !== id) })} />
+              </span>
+            ) : null;
+          })}
         </div>
       </header>
 
       <main className="flex-1 overflow-y-auto overscroll-contain">
-        {groups && <ItemList groups={groups} onComplete={onComplete} onDelete={onDelete} />}
+        {items && total === 0 && <Empty filtered={searching || nFilters > 0} />}
+        {total > 0 && (
+          <div className="space-y-5 px-3 py-4">
+            {groups.map((s) => (
+              <section key={s.key}>
+                <h2 className={`mb-2 px-1 text-xs font-semibold uppercase tracking-wide ${s.tone ?? 'text-slate-500 dark:text-slate-400'}`}>
+                  {s.title} <span className="font-normal text-slate-400 dark:text-slate-500">· {s.items.length}</span>
+                </h2>
+                <ul className="space-y-2">
+                  {s.items.map((item) => (
+                    <ItemCard
+                      key={item.id}
+                      item={item}
+                      tagsById={tagsById}
+                      showDate={s.showDate}
+                      onToggle={onToggle}
+                      onOpen={(i) => setEditingId(i.id)}
+                    />
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
+        )}
       </main>
 
-      <QuickCapture initialText={sharedText} onSaved={(title) => showToast({ message: `Anotado: ${title}` })} />
+      <QuickCapture tags={tags} initialText={sharedText} onSaved={(title) => showToast({ message: `Anotado: ${title}` })} />
 
       {toast && <Toast message={toast.message} actionLabel={toast.undo ? 'Desfazer' : undefined} onAction={undo} />}
+
+      {editing && (
+        <ItemEditor
+          key={editing.id}
+          item={editing}
+          tags={tags}
+          onClose={() => setEditingId(null)}
+          onDeleted={(prev) => showToast({ message: 'Excluído.', undo: prev })}
+        />
+      )}
+      {panel === 'filter' && <FilterSheet filters={filters} tags={tags} onChange={setFilters} onClose={() => setPanel(null)} />}
+      {panel === 'settings' && <SettingsSheet theme={theme} onTheme={setTheme} tags={tags} onClose={() => setPanel(null)} />}
+    </div>
+  );
+}
+
+function ActiveChip({ children, onRemove }: { children: string; onRemove: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onRemove}
+      className="inline-flex shrink-0 items-center gap-1 rounded-full bg-sky-100 px-3 py-1.5 text-sm font-medium text-sky-800 dark:bg-sky-900/60 dark:text-sky-200"
+    >
+      {children} <X size={14} />
+    </button>
+  );
+}
+
+function Empty({ filtered }: { filtered: boolean }) {
+  if (filtered) {
+    return <p className="px-6 pt-16 text-center text-slate-500 dark:text-slate-400">Nenhuma nota encontrada.</p>;
+  }
+  return (
+    <div className="px-6 pt-16 text-center text-slate-500 dark:text-slate-400">
+      <p className="text-lg font-medium text-slate-700 dark:text-slate-200">Nada pendente por aqui.</p>
+      <p className="mt-2 text-sm">
+        Anote o que está na sua cabeça no campo abaixo. Escreva a data do seu jeito: "amanhã 14h", "sexta", "dia 20",
+        "toda quarta 19h30". Use # para a etiqueta: #faculdade, #clt, #igreja, #saude.
+      </p>
     </div>
   );
 }

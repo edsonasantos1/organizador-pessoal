@@ -1,0 +1,70 @@
+import type { Tag, TagColor } from '../types/organizer';
+import { normalize } from './text';
+
+export const TAG_COLORS: TagColor[] = [
+  'blue', 'indigo', 'violet', 'amber', 'cyan', 'yellow', 'rose', 'emerald', 'orange', 'teal', 'pink', 'slate',
+];
+
+/** Classes completas (o Tailwind só gera classes escritas por inteiro no código). */
+export const TAG_CLASSES: Record<TagColor, string> = {
+  slate: 'bg-slate-100 text-slate-700 dark:bg-slate-700/60 dark:text-slate-200',
+  blue: 'bg-blue-100 text-blue-800 dark:bg-blue-900/60 dark:text-blue-200',
+  indigo: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900/60 dark:text-indigo-200',
+  violet: 'bg-violet-100 text-violet-800 dark:bg-violet-900/60 dark:text-violet-200',
+  amber: 'bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-200',
+  cyan: 'bg-cyan-100 text-cyan-800 dark:bg-cyan-900/60 dark:text-cyan-200',
+  yellow: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/60 dark:text-yellow-200',
+  rose: 'bg-rose-100 text-rose-800 dark:bg-rose-900/60 dark:text-rose-200',
+  emerald: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200',
+  orange: 'bg-orange-100 text-orange-800 dark:bg-orange-900/60 dark:text-orange-200',
+  teal: 'bg-teal-100 text-teal-800 dark:bg-teal-900/60 dark:text-teal-200',
+  pink: 'bg-pink-100 text-pink-800 dark:bg-pink-900/60 dark:text-pink-200',
+};
+
+/** Bolinha de cor usada no seletor. */
+export const TAG_DOT: Record<TagColor, string> = {
+  slate: 'bg-slate-500', blue: 'bg-blue-500', indigo: 'bg-indigo-500', violet: 'bg-violet-500',
+  amber: 'bg-amber-500', cyan: 'bg-cyan-500', yellow: 'bg-yellow-400', rose: 'bg-rose-500',
+  emerald: 'bg-emerald-500', orange: 'bg-orange-500', teal: 'bg-teal-500', pink: 'bg-pink-500',
+};
+
+/** Etiquetas iniciais (os antigos contextos de vida). Os ids são estáveis para migração. */
+export const DEFAULT_TAGS: Array<Pick<Tag, 'id' | 'name' | 'color'>> = [
+  { id: 'clt_contabilidade', name: 'CLT & Contabilidade', color: 'blue' },
+  { id: 'empresa_1', name: 'Empresa 1', color: 'indigo' },
+  { id: 'empresa_2', name: 'Empresa 2', color: 'violet' },
+  { id: 'faculdade', name: 'Faculdade', color: 'amber' },
+  { id: 'atualizacao_ingles', name: 'Atualização & Inglês', color: 'cyan' },
+  { id: 'fe_igreja', name: 'Fé & Igreja', color: 'yellow' },
+  { id: 'casamento_lazer', name: 'Casamento & Lazer', color: 'rose' },
+  { id: 'saude_caminhada', name: 'Saúde & Caminhada', color: 'emerald' },
+];
+
+/** Atalhos após # para as etiquetas iniciais. */
+const ALIASES: Record<string, string> = {
+  clt: 'clt_contabilidade', contabilidade: 'clt_contabilidade', trabalho: 'clt_contabilidade',
+  empresa1: 'empresa_1', e1: 'empresa_1', empresa2: 'empresa_2', e2: 'empresa_2',
+  faculdade: 'faculdade', facul: 'faculdade',
+  ingles: 'atualizacao_ingles', estudos: 'atualizacao_ingles', atualizacao: 'atualizacao_ingles',
+  fe: 'fe_igreja', igreja: 'fe_igreja',
+  casamento: 'casamento_lazer', lazer: 'casamento_lazer',
+  saude: 'saude_caminhada', caminhada: 'saude_caminhada',
+};
+
+/** Chave de comparação: minúsculas, sem acento, só letras e números. */
+export function tagKey(s: string): string {
+  return normalize(s).replace(/[^a-z0-9]/g, '');
+}
+
+/** Encontra a etiqueta para um #termo: nome exato, primeira palavra do nome, id ou atalho. */
+export function findTag(word: string, tags: Tag[]): Tag | undefined {
+  const k = tagKey(word);
+  if (!k) return undefined;
+  const live = tags.filter((t) => !t.deleted);
+  return (
+    live.find((t) => tagKey(t.name) === k) ??
+    live.find((t) => tagKey(t.id) === k) ??
+    live.find((t) => t.id === ALIASES[k]) ??
+    live.find((t) => tagKey(t.name.split(/[\s&]+/)[0]) === k)
+  );
+}

@@ -8,6 +8,14 @@
     <meta name="theme-color" content="#0284c7" />
     <meta name="description" content="Anote rápido, veja sua semana e feche o dia em paz." />
     <title>Organizador Pessoal</title>
+    <script>
+      // Aplica o tema antes de desenhar a tela, para não piscar.
+      (function () {
+        var t = localStorage.getItem('organizador.tema') || 'sistema';
+        if (t === 'escuro' || (t === 'sistema' && matchMedia('(prefers-color-scheme: dark)').matches))
+          document.documentElement.classList.add('dark');
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

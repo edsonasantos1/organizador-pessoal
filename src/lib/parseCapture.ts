@@ -1,4 +1,5 @@
-import { CONTEXT_ALIASES, CONTEXT_LABELS, type LifeContext, type Recurrence } from '../types/organizer';
+import type { Recurrence } from '../types/organizer';
+import { normalize } from './text';
 import { addDays, startOfDay, toISODate } from './dates';
 
 export interface ParsedCapture {
@@ -6,7 +7,8 @@ export interface ParsedCapture {
   dueDate?: string;
   dueTime?: string;
   recurrence?: Recurrence;
-  context?: LifeContext;
+  /** Termos escritos após # (como digitados, sem o #). */
+  tagWords: string[];
 }
 
 const WEEKDAY_RE = '(domingo|segunda|terca|quarta|quinta|sexta|sabado)';
@@ -20,13 +22,6 @@ const MONTH_INDEX: Record<string, number> = {
 };
 // Preposições que podem vir antes de uma data e devem sair do título junto com ela.
 const PREP = '(?:(?:ate|para|pra|no|na|nesta|neste|nessa|nesse|em|de|dia)\\s+)?';
-
-/** Minúsculas e sem acentos, preservando o comprimento (índices batem com o original). */
-function normalize(s: string): string {
-  return Array.from(s)
-    .map((c) => (c.normalize('NFD')[0] ?? c).toLowerCase())
-    .join('');
-}
 
 function nextWeekday(today: Date, weekday: number, forceNextWeek = false): Date {
   let diff = (weekday - today.getDay() + 7) % 7;
@@ -54,7 +49,7 @@ export function parseCapture(raw: string, now: Date = new Date()): ParsedCapture
   const norm = normalize(raw);
   const today = startOfDay(now);
   const removed: Array<[number, number]> = [];
-  const result: ParsedCapture = { title: raw.trim() };
+  const result: ParsedCapture = { title: raw.trim(), tagWords: [] };
 
   const take = (re: RegExp): RegExpExecArray | null => {
     const m = re.exec(norm);
@@ -66,16 +61,15 @@ export function parseCapture(raw: string, now: Date = new Date()): ParsedCapture
     return m;
   };
 
-  // 1. Contexto: #faculdade, #saude, #e1...
-  const tagRe = /(^|\s)#([a-z0-9_]+)/g;
+  // 1. Etiquetas: #faculdade, #saude, #e1, #qualquer_coisa
+  const tagRe = /(^|\s)#([a-z0-9_-]+)/g;
   let tag: RegExpExecArray | null;
   while ((tag = tagRe.exec(norm))) {
-    const key = tag[2];
-    const ctx = CONTEXT_ALIASES[key] ?? (key in CONTEXT_LABELS ? (key as LifeContext) : undefined);
-    if (ctx && !result.context) {
-      result.context = ctx;
-      removed.push([tag.index + tag[1].length, tag.index + tag[0].length]);
-    }
+    const start = tag.index + tag[1].length;
+    const end = tag.index + tag[0].length;
+    const word = text.slice(start + 1, end);
+    if (!result.tagWords.includes(word)) result.tagWords.push(word);
+    removed.push([start, end]);
   }
 
   // 2. Recorrência

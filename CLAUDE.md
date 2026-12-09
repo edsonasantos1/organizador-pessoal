@@ -147,8 +147,10 @@ Ver `PLANO.md` para o plano completo.
 - **Só celular Android.** Sem versão desktop; layout para uma mão, captura fixa na parte de baixo.
 - **Tela inicial "Minha Semana"**: Atrasados, Hoje, Amanhã, Próximos dias e Sem data. A triagem do Inbox é opcional.
 - **Captura em linguagem natural (pt-BR)** em `src/lib/parseCapture.ts`: datas ("amanhã", "sexta", "dia 20", "20/12", "5 de janeiro"), horários ("10h", "14:30", "às 9", "meio-dia"), recorrência ("todo dia 20", "toda quarta", "todos os dias") e contexto com `#` (aliases em `CONTEXT_ALIASES`).
-- Campos extras no item: `dueTime` (HH:mm) e `recurrence`. Concluir item recorrente avança para a próxima data.
-- **Lembretes via Google Agenda** (eventos com notificação), pois PWA sem servidor não agenda notificações de forma confiável. Eventos do Agenda aparecem na semana (somente leitura).
+- Campos extras no item: `dueTime` (HH:mm), `recurrence`, `checklist`, `completedAt`. Concluir item recorrente avança para a próxima data.
+- **Sem Google Agenda e sem lembretes**: o usuário abre o app todo dia. Não integrar Agenda.
+- **Etiquetas editáveis** (tabela `tags` no Dexie v2) substituem os contextos fixos; `item.tags: string[]`. Os ids das etiquetas iniciais são os antigos contextos. `#palavra` desconhecida cria etiqueta.
+- Nota tem `checklist` (ações), edição completa em `ItemEditor`, pesquisa e filtros (`lib/filter.ts`), tema claro/escuro/sistema (`hooks/useTheme.ts`, classe `dark` no `<html>`).
 - **Google Drive = backup e restauração**, sem sincronização entre aparelhos.
 - Hospedagem: GitHub Pages em `/organizador-pessoal/` (base do Vite), deploy por GitHub Actions.
 
