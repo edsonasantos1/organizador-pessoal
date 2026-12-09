@@ -28,6 +28,8 @@ export interface OrganizerItem {
   recurrence?: Recurrence;
   waitingFor?: string;
   completedAt?: number;
+  /** Data (YYYY-MM-DD) em que este item é uma das 3 prioridades do dia. */
+  priorityDate?: string;
   createdAt: number;
   updatedAt: number;
   deleted: boolean;

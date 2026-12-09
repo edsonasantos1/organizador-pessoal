@@ -1,4 +1,5 @@
-import { Check, CheckSquare, Clock, Hourglass, Repeat, StickyNote } from 'lucide-react';
+import { Check, CheckSquare, Clock, Hourglass, Repeat, Star, StickyNote } from 'lucide-react';
+import { startOfDay, toISODate } from '../lib/dates';
 import type { OrganizerItem, Tag } from '../types/organizer';
 import { friendlyDate } from '../lib/dates';
 import { recurrenceLabel } from '../lib/recurrence';
@@ -8,17 +9,31 @@ interface Props {
   item: OrganizerItem;
   tagsById: Map<string, Tag>;
   showDate?: boolean;
+  /** Repetição futura mostrada só como prévia. */
+  virtualDate?: string;
   onToggle: (item: OrganizerItem) => void;
   onOpen: (item: OrganizerItem) => void;
 }
 
-export function ItemCard({ item, tagsById, showDate, onToggle, onOpen }: Props) {
+export function ItemCard({ item, tagsById, showDate, virtualDate, onToggle, onOpen }: Props) {
   const done = item.status === 'concluido';
   const checklist = item.checklist ?? [];
   const checked = checklist.filter((c) => c.done).length;
+  const priority = !done && !virtualDate && item.priorityDate && item.priorityDate >= toISODate(startOfDay(new Date()));
 
   return (
-    <li className="flex items-start gap-3 rounded-xl bg-white px-3 py-2.5 shadow-sm ring-1 ring-slate-200 dark:bg-slate-800 dark:ring-slate-700">
+    <li
+      className={`flex items-start gap-3 rounded-xl px-3 py-2.5 ${
+        virtualDate
+          ? 'border border-dashed border-slate-300 bg-transparent dark:border-slate-700'
+          : 'bg-white shadow-sm ring-1 ring-slate-200 dark:bg-slate-800 dark:ring-slate-700'
+      }`}
+    >
+      {virtualDate ? (
+        <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center text-purple-500" aria-label="Repetição">
+          <Repeat size={16} />
+        </span>
+      ) : (
       <button
         type="button"
         onClick={() => onToggle(item)}
@@ -31,12 +46,18 @@ export function ItemCard({ item, tagsById, showDate, onToggle, onOpen }: Props) 
       >
         <Check size={14} className={`text-white ${done ? '' : 'opacity-0 group-active:opacity-100'}`} />
       </button>
+      )}
       <button type="button" onClick={() => onOpen(item)} className="min-w-0 flex-1 text-left" aria-label={`Abrir: ${item.title}`}>
         <p
           className={`break-words text-[15px] leading-snug ${
-            done ? 'text-slate-400 line-through dark:text-slate-500' : 'text-slate-900 dark:text-slate-100'
+            done
+              ? 'text-slate-400 line-through dark:text-slate-500'
+              : virtualDate
+                ? 'text-slate-500 dark:text-slate-400'
+                : 'text-slate-900 dark:text-slate-100'
           }`}
         >
+          {priority && <Star size={14} className="mr-1 -mt-0.5 inline fill-amber-400 text-amber-500" aria-label="Prioridade" />}
           {item.title}
         </p>
         <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400">

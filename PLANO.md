@@ -32,7 +32,7 @@ Alimentar várias ferramentas (Trello, Evernote, Google Agenda) cansa e, mesmo a
 - PWA instalável, compartilhar para o app e atalho no ícone.
 - **Pronto quando:** dá para instalar no Android e anotar itens com data, offline.
 
-### 2. Tela "Minha Semana" e Fechamento do Dia
+### 2. Tela "Minha Semana" e Fechamento do Dia ✓ (08/12)
 - Semana com atrasados, dias e "Sem data"; concluir com um toque; editar; etiquetas de contexto; recorrência.
 - Fechamento do Dia: vence hoje/amanhã, Aguardando, 3 prioridades de amanhã.
 - **Pronto quando:** você consegue usar no dia a dia só com o celular (ainda sem Google).

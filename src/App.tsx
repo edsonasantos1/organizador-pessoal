@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Search, Settings, SlidersHorizontal, X } from 'lucide-react';
+import { Moon, Search, Settings, SlidersHorizontal, Star, X } from 'lucide-react';
 import { QuickCapture } from './components/QuickCapture';
 import { ItemCard } from './components/ItemCard';
 import { ItemEditor } from './components/ItemEditor';
@@ -7,7 +7,10 @@ import { FilterSheet } from './components/FilterSheet';
 import { SettingsSheet } from './components/SettingsSheet';
 import { TagChip } from './components/TagChip';
 import { Toast } from './components/Toast';
-import { groupItems, useAllItems, useTags } from './hooks/useItems';
+import { WeekStrip } from './components/WeekStrip';
+import { DailyShutdown } from './components/DailyShutdown';
+import { shouldSuggestShutdown } from './lib/shutdown';
+import { groupItems, useAllItems, useTags, weekCounts } from './hooks/useItems';
 import { useTheme } from './hooks/useTheme';
 import { completeItem, reopenItem, restoreItem } from './db/database';
 import { DATE_FILTER_LABELS, DEFAULT_FILTERS, activeFilterCount, applyFilters, type Filters } from './lib/filter';
@@ -37,16 +40,32 @@ export default function App() {
   const [sharedText] = useState(readSharedText);
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
-  const [panel, setPanel] = useState<'filter' | 'settings' | null>(null);
+  const [panel, setPanel] = useState<'filter' | 'settings' | 'shutdown' | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   const timer = useRef<number | undefined>(undefined);
+  // Recalcula "hoje" quando o app volta a ficar visível (ex.: aberto de um dia para o outro).
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const onVis = () => document.visibilityState === 'visible' && setTick((t) => t + 1);
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
 
   const tagsById = useMemo(() => new Map(tags.map((t) => [t.id, t])), [tags]);
   const searching = query.trim().length > 0;
   // Na pesquisa, procura também nos concluídos.
   const effective = searching && filters.status === 'afazer' ? { ...filters, status: 'todos' as const } : filters;
-  const groups = useMemo(() => groupItems(applyFilters(items ?? [], effective, query)), [items, effective.date, effective.status, effective.tags, query]); // eslint-disable-line react-hooks/exhaustive-deps
+  const weekMode = !searching && filters.status === 'afazer';
+  const groups = useMemo(
+    () =>
+      groupItems(applyFilters(items ?? [], effective, query), {
+        projectRecurring: weekMode && (filters.date === 'todas' || filters.date === 'semana'),
+        showPriorities: weekMode,
+      }),
+    [items, effective.date, effective.status, effective.tags, query, weekMode, tick], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const counts = useMemo(() => weekCounts(groups), [groups]);
   const editing = editingId ? items?.find((i) => i.id === editingId) : undefined;
   const nFilters = activeFilterCount(filters);
 
@@ -72,7 +91,14 @@ export default function App() {
   };
 
   const today = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
-  const total = groups.reduce((n, g) => n + g.items.length, 0);
+  const total = groups.reduce((n, g) => n + g.entries.length, 0);
+  const suggestShutdown = weekMode && panel !== 'shutdown' && shouldSuggestShutdown();
+
+  const scrollToDay = (iso: string) => {
+    const el = document.getElementById(`grupo-${iso}`);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    else showToast({ message: 'Nada marcado para esse dia.' });
+  };
 
   return (
     <div className="mx-auto flex h-dvh max-w-md flex-col bg-slate-50 dark:bg-slate-950">
@@ -82,14 +108,24 @@ export default function App() {
             <h1 className="text-lg font-bold text-slate-900 dark:text-slate-100">Organizador</h1>
             <p className="text-xs text-slate-500 dark:text-slate-400">{today.charAt(0).toUpperCase() + today.slice(1)}</p>
           </div>
+          <div className="-mr-2 flex items-center">
+          <button
+            type="button"
+            onClick={() => setPanel('shutdown')}
+            aria-label="Fechamento do dia"
+            className="flex h-10 w-10 items-center justify-center rounded-full text-slate-500 active:bg-slate-100 dark:text-slate-400 dark:active:bg-slate-800"
+          >
+            <Moon size={20} />
+          </button>
           <button
             type="button"
             onClick={() => setPanel('settings')}
             aria-label="Ajustes"
-            className="-mr-2 flex h-10 w-10 items-center justify-center rounded-full text-slate-500 active:bg-slate-100 dark:text-slate-400 dark:active:bg-slate-800"
+            className="flex h-10 w-10 items-center justify-center rounded-full text-slate-500 active:bg-slate-100 dark:text-slate-400 dark:active:bg-slate-800"
           >
             <Settings size={20} />
           </button>
+          </div>
         </div>
 
         <div className="relative">
@@ -144,24 +180,40 @@ export default function App() {
             ) : null;
           })}
         </div>
+        {weekMode && <WeekStrip counts={counts} onPick={scrollToDay} />}
       </header>
 
       <main className="flex-1 overflow-y-auto overscroll-contain">
+        {suggestShutdown && (
+          <button
+            type="button"
+            onClick={() => setPanel('shutdown')}
+            className="mx-3 mt-3 flex w-[calc(100%-1.5rem)] items-center gap-3 rounded-xl bg-indigo-600 px-4 py-3 text-left text-white shadow-sm active:bg-indigo-700"
+          >
+            <Moon size={22} className="shrink-0" />
+            <span className="flex-1">
+              <span className="block font-semibold">Hora de fechar o dia</span>
+              <span className="block text-sm text-indigo-100">2 minutos para revisar e escolher as prioridades de amanhã.</span>
+            </span>
+          </button>
+        )}
         {items && total === 0 && <Empty filtered={searching || nFilters > 0} />}
         {total > 0 && (
           <div className="space-y-5 px-3 py-4">
             {groups.map((s) => (
-              <section key={s.key}>
-                <h2 className={`mb-2 px-1 text-xs font-semibold uppercase tracking-wide ${s.tone ?? 'text-slate-500 dark:text-slate-400'}`}>
-                  {s.title} <span className="font-normal text-slate-400 dark:text-slate-500">· {s.items.length}</span>
+              <section key={s.key} id={s.date ? `grupo-${s.date}` : undefined} className="scroll-mt-2">
+                <h2 className={`mb-2 flex items-center gap-1 px-1 text-xs font-semibold uppercase tracking-wide ${s.tone ?? 'text-slate-500 dark:text-slate-400'}`}>
+                  {s.icon === 'star' && <Star size={13} className="fill-amber-400 text-amber-500" />}
+                  {s.title} <span className="font-normal text-slate-400 dark:text-slate-500">· {s.entries.length}</span>
                 </h2>
                 <ul className="space-y-2">
-                  {s.items.map((item) => (
+                  {s.entries.map(({ item, virtualDate }) => (
                     <ItemCard
-                      key={item.id}
+                      key={item.id + (virtualDate ?? '')}
                       item={item}
                       tagsById={tagsById}
-                      showDate={s.showDate}
+                      showDate={s.showDate || s.icon === 'star'}
+                      virtualDate={virtualDate}
                       onToggle={onToggle}
                       onOpen={(i) => setEditingId(i.id)}
                     />
@@ -187,6 +239,7 @@ export default function App() {
         />
       )}
       {panel === 'filter' && <FilterSheet filters={filters} tags={tags} onChange={setFilters} onClose={() => setPanel(null)} />}
+      {panel === 'shutdown' && items && <DailyShutdown items={items} onClose={() => setPanel(null)} />}
       {panel === 'settings' && <SettingsSheet theme={theme} onTheme={setTheme} tags={tags} onClose={() => setPanel(null)} />}
     </div>
   );
