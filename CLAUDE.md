@@ -152,10 +152,13 @@ Ver `PLANO.md` para o plano completo.
 - **Etiquetas editáveis** (tabela `tags` no Dexie v2) substituem os contextos fixos; `item.tags: string[]`. Os ids das etiquetas iniciais são os antigos contextos. `#palavra` desconhecida cria etiqueta.
 - **Minha Semana** (`groupItems` em `hooks/useItems.ts`): Prioridades de hoje, Atrasados, um grupo por dia dos próximos 7 dias (com repetições projetadas como prévia tracejada), Mais adiante, Sem data. Faixa `WeekStrip` rola até o dia.
 - **Fechamento do Dia** (`DailyShutdown.tsx`, botão da lua; convite a partir das 18h): resolver pendências de hoje (Feito/Amanhã), ver amanhã, escolher até 3 prioridades (`item.priorityDate` = amanhã), lista de Aguardando, "Encerrar o dia" grava a data em localStorage.
+- Etiquetas: ordem alfabética por padrão ou "Minha ordem" (arrastar em Ajustes; `lib/tagOrder.ts`, campo `order`).
+- Tamanho do texto só nas notas (cartões e editor): `--nota-fs` (1 / 1,15 / 1,3) via `hooks/useNoteFont.ts`.
+- Nota pode ser copiada como texto ou duplicada (`duplicateItem`).
 - Nota tem `checklist` (ações), edição completa em `ItemEditor`, pesquisa e filtros (`lib/filter.ts`), tema claro/escuro/sistema (`hooks/useTheme.ts`, classe `dark` no `<html>`).
 - **Sem Google Drive.** Backup no aparelho (`lib/backup.ts`): arquivos JSON no Origin Private File System, pasta `backups/`, 2 vagas por tipo (diario, semanal, manual) + 1 `seguranca` antes de restaurar. Agendado às 3h, executado na primeira abertura após o horário. Nunca faz backup automático com o banco vazio.
 - **Aviso de backup**: 7+ dias sem backup → faixa no app e notificação (no máximo 1/semana). `meta` (Dexie v3) guarda `lastBackupAt`/`lastReminderAt`; o service worker próprio (`src/sw.ts`, injectManifest) também verifica via Periodic Background Sync quando o Chrome permitir.
-- **Painel** (`TagDashboard.tsx`, `lib/dashboard.ts`): tela inicial com até 6 cartões de etiquetas (pendentes), ordem por quantidade ou personalizada (arrastar com @dnd-kit, salva em localStorage), barra "Ver todas". Cartão abre a lista filtrada; Voltar/"Painel" retorna.
+- **Painel** (`TagDashboard.tsx`, `lib/dashboard.ts`): tela inicial com até 9 cartões de etiquetas (grade 3×3) (pendentes), ordem por quantidade ou personalizada (arrastar com @dnd-kit, salva em localStorage), barra "Ver todas". Cartão abre a lista filtrada; Voltar/"Painel" retorna.
 - Hospedagem: GitHub Pages em `/organizador-pessoal/` (base do Vite), deploy por GitHub Actions.
 
 ## 8. Variáveis de Ambiente e Convenções

@@ -66,6 +66,14 @@ export async function updateTag(id: string, changes: Partial<Tag>): Promise<void
   await db.tags.update(id, { ...changes, updatedAt: Date.now() });
 }
 
+/** Grava a nova ordem das etiquetas (posição na lista = order). */
+export async function reorderTags(ids: string[]): Promise<void> {
+  const now = Date.now();
+  await db.transaction('rw', db.tags, async () => {
+    await Promise.all(ids.map((id, i) => db.tags.update(id, { order: i, updatedAt: now })));
+  });
+}
+
 /** Exclui a etiqueta e a retira de todas as notas. */
 export async function deleteTag(id: string): Promise<void> {
   await db.transaction('rw', db.tags, db.items, async () => {
@@ -134,6 +142,26 @@ export async function completeItem(item: OrganizerItem): Promise<OrganizerItem> 
     await updateItem(item.id, { status: 'concluido', completedAt: Date.now() });
   }
   return item;
+}
+
+/** Cria uma cópia da nota (checklist desmarcado), como nova pendência. */
+export async function duplicateItem(item: OrganizerItem): Promise<OrganizerItem> {
+  const now = Date.now();
+  const copy: OrganizerItem = {
+    ...item,
+    id: crypto.randomUUID(),
+    title: `${item.title} (cópia)`,
+    status: item.status === 'concluido' ? 'inbox' : item.status,
+    checklist: item.checklist?.map((c) => ({ ...c, id: crypto.randomUUID(), done: false })),
+    tags: [...item.tags],
+    completedAt: undefined,
+    priorityDate: undefined,
+    createdAt: now,
+    updatedAt: now,
+    deleted: false,
+  };
+  await db.items.add(copy);
+  return copy;
 }
 
 export async function reopenItem(item: OrganizerItem): Promise<OrganizerItem> {

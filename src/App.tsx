@@ -210,7 +210,7 @@ export default function App() {
           )}
         </div>
 
-        <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 [scrollbar-width:none]">
+        <div className="-mx-4 -my-1 flex items-center gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none]">
           {view === 'lista' && !searching && (
             <button
               type="button"
@@ -334,10 +334,10 @@ export default function App() {
           <button
             type="button"
             onClick={() => openList(DEFAULT_FILTERS)}
-            className="flex w-full items-center justify-between rounded-xl bg-white px-4 py-3 text-left shadow-sm ring-1 ring-slate-200 active:bg-slate-50 dark:bg-slate-800 dark:ring-slate-700 dark:active:bg-slate-700"
+            className="flex w-full items-center justify-between rounded-xl bg-sky-600 px-4 py-3 text-left text-white shadow-sm active:bg-sky-700"
           >
-            <span className="font-semibold text-slate-900 dark:text-slate-100">Ver todas</span>
-            <span className="flex items-center gap-1 text-sm text-slate-500 dark:text-slate-400">
+            <span className="font-semibold">Ver todas</span>
+            <span className="flex items-center gap-1 text-sm text-sky-100">
               {pendingTotal} {pendingTotal === 1 ? 'nota' : 'notas'} <ChevronRight size={18} />
             </span>
           </button>
@@ -355,6 +355,13 @@ export default function App() {
           tags={tags}
           onClose={() => setEditingId(null)}
           onDeleted={(prev) => showToast({ message: 'Excluído.', undo: prev })}
+          onDuplicated={(copy) => {
+            // Fecha a nota original e abre a cópia depois que o "Voltar" do painel anterior terminar.
+            setEditingId(null);
+            window.setTimeout(() => setEditingId(copy.id), 250);
+            showToast({ message: 'Nota duplicada. Você está editando a cópia.' });
+          }}
+          onMessage={(m) => showToast({ message: m })}
         />
       )}
       {panel === 'filter' && <FilterSheet filters={filters} tags={tags} onChange={openList} onClose={() => setPanel(null)} />}

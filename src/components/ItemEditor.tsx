@@ -1,8 +1,10 @@
 import { useRef, useState } from 'react';
-import { Check, Plus, Trash2, X } from 'lucide-react';
+import { Check, Copy, CopyPlus, Plus, Trash2, X } from 'lucide-react';
 import type { ChecklistEntry, OrganizerItem, Recurrence, SimpleStatus, Tag } from '../types/organizer';
 import { SIMPLE_STATUS_LABELS, simpleStatus } from '../types/organizer';
-import { createTag, deleteItem, saveItem } from '../db/database';
+import { createTag, deleteItem, duplicateItem, saveItem } from '../db/database';
+import { friendlyDate } from '../lib/dates';
+import { recurrenceLabel } from '../lib/recurrence';
 import { fromISODate, toISODate } from '../lib/dates';
 import { Sheet } from './Sheet';
 import { TagChip } from './TagChip';
@@ -12,6 +14,8 @@ interface Props {
   tags: Tag[];
   onClose: () => void;
   onDeleted: (previous: OrganizerItem) => void;
+  onDuplicated: (copy: OrganizerItem) => void;
+  onMessage: (m: string) => void;
 }
 
 type RepeatKind = 'none' | Recurrence['kind'];
@@ -25,7 +29,7 @@ function statusToItem(s: SimpleStatus): OrganizerItem['status'] {
 }
 
 /** Tela de edição de uma nota. Salva sozinha ao fechar. */
-export function ItemEditor({ item, tags, onClose, onDeleted }: Props) {
+export function ItemEditor({ item, tags, onClose, onDeleted, onDuplicated, onMessage }: Props) {
   const [draft, setDraft] = useState<OrganizerItem>(() => ({ ...item, checklist: item.checklist ?? [], tags: [...item.tags] }));
   const [newEntry, setNewEntry] = useState('');
   const [newTag, setNewTag] = useState<string | null>(null);
@@ -36,11 +40,10 @@ export function ItemEditor({ item, tags, onClose, onDeleted }: Props) {
   const checklist = draft.checklist ?? [];
   const setChecklist = (c: ChecklistEntry[]) => set({ checklist: c });
 
-  async function close() {
-    if (!deleted.current) {
+  function buildFinal(): OrganizerItem {
       const title = draft.title.trim();
       const pending = newEntry.trim();
-      const final: OrganizerItem = {
+    const final: OrganizerItem = {
         ...draft,
         title: title || item.title,
         notes: draft.notes?.trim() ? draft.notes : undefined,
@@ -50,9 +53,40 @@ export function ItemEditor({ item, tags, onClose, onDeleted }: Props) {
           ...(pending ? [{ id: crypto.randomUUID(), text: pending, done: false }] : []),
         ],
       };
-      if (JSON.stringify(final) !== JSON.stringify({ ...item, checklist: item.checklist ?? [] })) await saveItem(final);
-    }
+      return final;
+  }
+
+  async function persist(): Promise<OrganizerItem> {
+    const final = buildFinal();
+    if (JSON.stringify(final) !== JSON.stringify({ ...item, checklist: item.checklist ?? [] })) await saveItem(final);
+    return final;
+  }
+
+  async function close() {
+    if (!deleted.current) await persist();
     onClose();
+  }
+
+  async function duplicate() {
+    const saved = await persist();
+    const copy = await duplicateItem(saved);
+    onDuplicated(copy);
+  }
+
+  /** Copia a nota como texto (para colar no WhatsApp, e-mail etc.). */
+  async function copyText() {
+    const f = buildFinal();
+    const lines = [f.title];
+    const when = [f.dueDate && friendlyDate(f.dueDate), f.dueTime, f.recurrence && recurrenceLabel(f.recurrence)].filter(Boolean).join(' · ');
+    if (when) lines.push(when);
+    if (f.checklist?.length) lines.push('', ...f.checklist.map((c) => `${c.done ? '☑' : '☐'} ${c.text}`));
+    if (f.notes?.trim()) lines.push('', f.notes.trim());
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+      onMessage('Nota copiada.');
+    } catch {
+      onMessage('Não foi possível copiar.');
+    }
   }
 
   async function remove() {
@@ -114,14 +148,33 @@ export function ItemEditor({ item, tags, onClose, onDeleted }: Props) {
       full
       onClose={() => void close()}
       footer={
-        <div className="flex items-center justify-between">
-          <button
-            type="button"
-            onClick={() => void remove()}
-            className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2.5 text-sm font-medium text-rose-600 active:bg-rose-50 dark:text-rose-400 dark:active:bg-rose-950"
-          >
-            <Trash2 size={18} /> Excluir
-          </button>
+        <div className="flex items-center justify-between gap-1">
+          <div className="flex items-center">
+            <button
+              type="button"
+              onClick={() => void remove()}
+              aria-label="Excluir nota"
+              className="flex flex-col items-center rounded-xl px-2.5 py-1 text-[11px] font-medium text-rose-600 active:bg-rose-50 dark:text-rose-400 dark:active:bg-rose-950"
+            >
+              <Trash2 size={20} /> Excluir
+            </button>
+            <button
+              type="button"
+              onClick={() => void copyText()}
+              aria-label="Copiar texto da nota"
+              className="flex flex-col items-center rounded-xl px-2.5 py-1 text-[11px] font-medium text-slate-600 active:bg-slate-100 dark:text-slate-300 dark:active:bg-slate-800"
+            >
+              <Copy size={20} /> Copiar
+            </button>
+            <button
+              type="button"
+              onClick={() => void duplicate()}
+              aria-label="Duplicar nota"
+              className="flex flex-col items-center rounded-xl px-2.5 py-1 text-[11px] font-medium text-slate-600 active:bg-slate-100 dark:text-slate-300 dark:active:bg-slate-800"
+            >
+              <CopyPlus size={20} /> Duplicar
+            </button>
+          </div>
           <button
             type="button"
             onClick={() => void close()}
@@ -138,7 +191,8 @@ export function ItemEditor({ item, tags, onClose, onDeleted }: Props) {
           onChange={(e) => set({ title: e.target.value })}
           rows={2}
           aria-label="Título"
-          className="w-full resize-none border-0 bg-transparent p-0 text-lg font-semibold text-slate-900 focus:outline-none focus:ring-0 dark:text-slate-100"
+          style={{ fontSize: 'calc(18px * var(--nota-fs, 1))' }}
+          className="w-full resize-none border-0 bg-transparent p-0 font-semibold text-slate-900 focus:outline-none focus:ring-0 dark:text-slate-100"
         />
 
         <section>
@@ -214,7 +268,8 @@ export function ItemEditor({ item, tags, onClose, onDeleted }: Props) {
                   value={c.text}
                   onChange={(e) => setChecklist(checklist.map((x) => (x.id === c.id ? { ...x, text: e.target.value } : x)))}
                   aria-label="Ação do checklist"
-                  className={`min-w-0 flex-1 border-0 border-b border-transparent bg-transparent px-1 py-1.5 text-[15px] focus:border-sky-500 focus:outline-none ${
+                  style={{ fontSize: 'calc(15px * var(--nota-fs, 1))' }}
+                  className={`min-w-0 flex-1 border-0 border-b border-transparent bg-transparent px-1 py-1.5 focus:border-sky-500 focus:outline-none ${
                     c.done ? 'text-slate-400 line-through' : 'text-slate-900 dark:text-slate-100'
                   }`}
                 />
@@ -288,6 +343,7 @@ export function ItemEditor({ item, tags, onClose, onDeleted }: Props) {
             onChange={(e) => set({ notes: e.target.value })}
             rows={5}
             placeholder="Detalhes, telefones, links…"
+            style={{ fontSize: 'calc(16px * var(--nota-fs, 1))' }}
             className={`${input} resize-y`}
           />
         </section>

@@ -49,7 +49,8 @@ export function ItemCard({ item, tagsById, showDate, virtualDate, onToggle, onOp
       )}
       <button type="button" onClick={() => onOpen(item)} className="min-w-0 flex-1 text-left" aria-label={`Abrir: ${item.title}`}>
         <p
-          className={`break-words text-[15px] leading-snug ${
+          style={{ fontSize: 'calc(15px * var(--nota-fs, 1))' }}
+          className={`break-words leading-snug ${
             done
               ? 'text-slate-400 line-through dark:text-slate-500'
               : virtualDate
@@ -60,7 +61,10 @@ export function ItemCard({ item, tagsById, showDate, virtualDate, onToggle, onOp
           {priority && <Star size={14} className="mr-1 -mt-0.5 inline fill-amber-400 text-amber-500" aria-label="Prioridade" />}
           {item.title}
         </p>
-        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+        <div
+          className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-slate-500 dark:text-slate-400"
+          style={{ fontSize: 'calc(12px * var(--nota-fs, 1))' }}
+        >
           {showDate && item.dueDate && <span>{friendlyDate(item.dueDate)}</span>}
           {item.dueTime && (
             <span className="inline-flex items-center gap-0.5">
@@ -85,7 +89,7 @@ export function ItemCard({ item, tagsById, showDate, virtualDate, onToggle, onOp
           {item.notes?.trim() && <StickyNote size={12} aria-label="Tem anotações" />}
           {item.tags.map((id) => {
             const tag = tagsById.get(id);
-            return tag ? <TagChip key={id} tag={tag} /> : null;
+            return tag ? <TagChip key={id} tag={tag} scaled /> : null;
           })}
         </div>
       </button>

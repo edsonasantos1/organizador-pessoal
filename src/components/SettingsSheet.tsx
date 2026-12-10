@@ -1,8 +1,13 @@
 import { useState } from 'react';
-import { Monitor, Moon, Plus, Sun, Trash2 } from 'lucide-react';
+import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
+import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import { GripVertical, Monitor, Moon, Plus, Sun, Trash2 } from 'lucide-react';
 import type { Tag, TagColor } from '../types/organizer';
 import { TAG_COLORS, TAG_DOT } from '../lib/tags';
-import { createTag, deleteTag, updateTag } from '../db/database';
+import { createTag, deleteTag, reorderTags, updateTag } from '../db/database';
+import { hasSavedCustomOrder, markCustomOrderSaved, setTagOrderMode, useTagOrderMode, type TagOrderMode } from '../lib/tagOrder';
+import { FONT_LABELS, useNoteFont, type NoteFont } from '../hooks/useNoteFont';
 import type { ThemeChoice } from '../hooks/useTheme';
 import { Sheet } from './Sheet';
 import { BackupSettings } from './BackupSettings';
@@ -19,7 +24,11 @@ interface Props {
 
 const label = 'mb-2 block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400';
 
-function TagRow({ tag }: { tag: Tag }) {
+function TagRow({ tag, draggable }: { tag: Tag; draggable: boolean }) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
+    id: tag.id,
+    disabled: !draggable,
+  });
   const [name, setName] = useState(tag.name);
   const [picking, setPicking] = useState(false);
   const [confirm, setConfirm] = useState(false);
@@ -31,8 +40,25 @@ function TagRow({ tag }: { tag: Tag }) {
   };
 
   return (
-    <li className="py-2">
+    <li
+      ref={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+      className={`py-2 ${isDragging ? 'relative z-10 rounded-xl bg-white shadow-lg dark:bg-slate-800' : ''}`}
+    >
       <div className="flex items-center gap-2">
+        {draggable && (
+          <button
+            type="button"
+            ref={setActivatorNodeRef}
+            {...attributes}
+            {...listeners}
+            aria-label={`Arrastar ${tag.name}`}
+            style={{ touchAction: 'none' }}
+            className="-ml-1 flex h-8 w-6 shrink-0 cursor-grab items-center justify-center text-slate-400"
+          >
+            <GripVertical size={18} />
+          </button>
+        )}
         <button
           type="button"
           onClick={() => setPicking((p) => !p)}
@@ -91,6 +117,27 @@ function TagRow({ tag }: { tag: Tag }) {
 
 export function SettingsSheet({ theme, onTheme, tags, customOrder, onResetOrder, onMessage, onClose }: Props) {
   const [newName, setNewName] = useState('');
+  const orderMode = useTagOrderMode();
+  const [font, setFont] = useNoteFont();
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
+  const chooseOrder = async (m: TagOrderMode) => {
+    // Na primeira vez, a ordem personalizada parte da ordem alfabética atual.
+    if (m === 'personalizada' && !hasSavedCustomOrder()) {
+      await reorderTags(tags.map((t) => t.id));
+      markCustomOrderSaved();
+    }
+    setTagOrderMode(m);
+  };
+
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    if (!over || active.id === over.id) return;
+    const ids = tags.map((t) => t.id);
+    void reorderTags(arrayMove(ids, ids.indexOf(String(active.id)), ids.indexOf(String(over.id))));
+  };
   const themes: Array<{ id: ThemeChoice; label: string; icon: typeof Sun }> = [
     { id: 'claro', label: 'Claro', icon: Sun },
     { id: 'escuro', label: 'Escuro', icon: Moon },
@@ -129,9 +176,35 @@ export function SettingsSheet({ theme, onTheme, tags, customOrder, onResetOrder,
         </section>
 
         <section>
+          <span className={label}>Tamanho do texto das notas</span>
+          <input
+            type="range"
+            min={0}
+            max={2}
+            step={1}
+            value={font}
+            onChange={(e) => setFont(Number(e.target.value) as NoteFont)}
+            aria-label="Tamanho do texto das notas"
+            aria-valuetext={FONT_LABELS[font]}
+            className="w-full accent-sky-600"
+          />
+          <div className="mt-1 grid grid-cols-3 text-xs text-slate-500 dark:text-slate-400">
+            {FONT_LABELS.map((l, i) => (
+              <span key={l} className={`${i === 0 ? 'text-left' : i === 1 ? 'text-center' : 'text-right'} ${font === i ? 'font-semibold text-sky-700 dark:text-sky-300' : ''}`}>
+                {l}
+              </span>
+            ))}
+          </div>
+          <div className="mt-3 rounded-xl bg-slate-50 px-3 py-2.5 dark:bg-slate-800">
+            <p className="text-slate-900 dark:text-slate-100" style={{ fontSize: 'calc(15px * var(--nota-fs, 1))' }}>Exemplo de nota</p>
+            <p className="text-slate-500 dark:text-slate-400" style={{ fontSize: 'calc(12px * var(--nota-fs, 1))' }}>sex, 11 dez · 10:00</p>
+          </div>
+        </section>
+
+        <section>
           <span className={label}>Painel</span>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Mostra até 6 etiquetas. {customOrder ? 'Você está usando a sua ordem (arrastando os cartões).' : 'Ordem automática: mais notas primeiro. Segure e arraste um cartão para mudar.'}
+            Mostra até 9 etiquetas. {customOrder ? 'Você está usando a sua ordem (arrastando os cartões).' : 'Ordem automática: mais notas primeiro. Segure e arraste um cartão para mudar.'}
           </p>
           {customOrder && (
             <button
@@ -153,11 +226,33 @@ export function SettingsSheet({ theme, onTheme, tags, customOrder, onResetOrder,
           <p className="mb-2 text-sm text-slate-500 dark:text-slate-400">
             Toque na bolinha para mudar a cor e no nome para renomear. Na anotação rápida, use # e a primeira palavra (ex.: #faculdade).
           </p>
-          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-            {tags.map((t) => (
-              <TagRow key={t.id} tag={t} />
+          <div className="mb-2 grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+            {(['alfabetica', 'personalizada'] as TagOrderMode[]).map((m) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={orderMode === m}
+                onClick={() => void chooseOrder(m)}
+                className={`rounded-lg py-2 text-sm font-medium ${
+                  orderMode === m ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-600 dark:text-white' : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                {m === 'alfabetica' ? 'Ordem alfabética' : 'Minha ordem'}
+              </button>
             ))}
-          </ul>
+          </div>
+          {orderMode === 'personalizada' && (
+            <p className="mb-1 text-sm text-slate-500 dark:text-slate-400">Arraste pelo ícone ⋮⋮ para mudar a ordem.</p>
+          )}
+          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+            <SortableContext items={tags.map((t) => t.id)} strategy={verticalListSortingStrategy}>
+              <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                {tags.map((t) => (
+                  <TagRow key={t.id} tag={t} draggable={orderMode === 'personalizada'} />
+                ))}
+              </ul>
+            </SortableContext>
+          </DndContext>
           <div className="mt-2 flex items-center gap-2">
             <input
               value={newName}

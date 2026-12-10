@@ -2,7 +2,7 @@ import type { OrganizerItem, Tag } from '../types/organizer';
 import { startOfDay, toISODate } from './dates';
 
 const ORDER_KEY = 'organizador.painel.ordem';
-export const MAX_CARDS = 6;
+export const MAX_CARDS = 9;
 
 export interface TagStats {
   tag: Tag;
@@ -26,7 +26,7 @@ export function saveCustomOrder(ids: string[] | null): void {
 }
 
 /**
- * Estatísticas por etiqueta e os 6 cartões do painel.
+ * Estatísticas por etiqueta e os 9 cartões do painel.
  * Sem ordem personalizada: maior número de notas primeiro.
  * Com ordem personalizada: a ordem escolhida; etiquetas novas entram depois, por quantidade.
  */

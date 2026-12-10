@@ -1,15 +1,19 @@
+import { useMemo } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/database';
 import type { OrganizerItem, Tag } from '../types/organizer';
 import { addDays, startOfDay, toISODate } from '../lib/dates';
 import { nextOccurrence } from '../lib/recurrence';
+import { sortTags, useTagOrderMode } from '../lib/tagOrder';
 
 export function useAllItems(): OrganizerItem[] | undefined {
   return useLiveQuery(() => db.items.filter((i) => !i.deleted).toArray());
 }
 
 export function useTags(): Tag[] {
-  return useLiveQuery(async () => (await db.tags.orderBy('order').toArray()).filter((t) => !t.deleted)) ?? [];
+  const mode = useTagOrderMode();
+  const tags = useLiveQuery(async () => (await db.tags.orderBy('order').toArray()).filter((t) => !t.deleted));
+  return useMemo(() => sortTags(tags ?? [], mode), [tags, mode]);
 }
 
 /** Um item na lista. `virtualDate` marca uma repetição futura (prévia, não é um item próprio). */
