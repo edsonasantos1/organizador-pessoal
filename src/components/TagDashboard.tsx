@@ -4,9 +4,8 @@ import {
 } from '@dnd-kit/core';
 import { SortableContext, arrayMove, rectSortingStrategy, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { GripVertical } from 'lucide-react';
 import type { TagStats } from '../lib/dashboard';
-import { TAG_CLASSES } from '../lib/tags';
+import { TAG_CARD } from '../lib/tags';
 
 interface Props {
   cards: TagStats[];
@@ -26,19 +25,24 @@ function Card({ s, onOpen }: { s: TagStats; onOpen: () => void }) {
       aria-roledescription="cartão arrastável"
       aria-label={`${s.tag.name}: ${s.total} ${s.total === 1 ? 'nota' : 'notas'}. Toque para ver, segure e arraste para mudar a ordem.`}
       style={{ transform: CSS.Transform.toString(transform), transition, touchAction: 'manipulation' }}
-      className={`relative flex min-h-0 flex-col justify-between overflow-hidden rounded-2xl p-2.5 text-left shadow-sm ring-1 ring-black/5 transition-shadow select-none active:brightness-95 dark:ring-white/10 ${
-        TAG_CLASSES[s.tag.color]
-      } ${isDragging ? 'z-10 scale-105 shadow-xl' : ''}`}
+      className={`relative flex min-h-0 flex-col justify-between overflow-hidden rounded-2xl bg-gradient-to-br p-2.5 text-left shadow-sm ring-1 ring-black/5 transition select-none active:scale-[0.97] dark:ring-white/10 ${
+        TAG_CARD[s.tag.color]
+      } ${isDragging ? 'z-10 scale-105 shadow-xl' : ''} ${s.total === 0 ? 'opacity-70' : ''}`}
     >
-      <span className="flex items-start justify-between gap-1">
-        <span className="line-clamp-2 text-[13px] leading-tight font-semibold">{s.tag.name}</span>
-        <GripVertical size={12} className="-mr-1 shrink-0 opacity-40" aria-hidden />
-      </span>
+      <span className="line-clamp-3 text-[14.5px] leading-[1.15] font-semibold break-words hyphens-auto">{s.tag.name}</span>
       <span className="flex items-end justify-between gap-1">
-        <span className="text-2xl leading-none font-bold tabular-nums">{s.total}</span>
-        <span className="text-right text-[10px] leading-tight font-medium opacity-80">
-          {s.overdue > 0 && <span className="block text-rose-700 dark:text-rose-300">{s.overdue} {s.overdue === 1 ? 'atrasada' : 'atrasadas'}</span>}
-          {s.today > 0 && <span className="block">{s.today} hoje</span>}
+        <span className="text-3xl leading-none font-extrabold tracking-tight tabular-nums">{s.total}</span>
+        <span className="flex min-w-0 flex-col items-end gap-0.5">
+          {s.overdue > 0 && (
+            <span className="rounded-full bg-rose-600 px-1.5 py-px text-[10px] font-bold text-white" title="Atrasadas">
+              {s.overdue} atras.
+            </span>
+          )}
+          {s.today > 0 && (
+            <span className="rounded-full bg-amber-500 px-1.5 py-px text-[10px] font-bold text-white" title="Para hoje">
+              {s.today} hoje
+            </span>
+          )}
         </span>
       </span>
     </button>

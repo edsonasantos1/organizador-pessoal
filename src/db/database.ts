@@ -102,12 +102,13 @@ export async function resolveTagWords(words: string[]): Promise<string[]> {
 
 // ---------- Notas ----------
 
-export async function addItem(parsed: ParsedCapture): Promise<OrganizerItem> {
+export async function addItem(parsed: ParsedCapture, extraTagIds: string[] = []): Promise<OrganizerItem> {
   const now = Date.now();
+  const tags = [...new Set([...extraTagIds, ...(await resolveTagWords(parsed.tagWords))])];
   const item: OrganizerItem = {
     id: crypto.randomUUID(),
     title: parsed.title,
-    tags: await resolveTagWords(parsed.tagWords),
+    tags,
     status: 'inbox',
     dueDate: parsed.dueDate,
     dueTime: parsed.dueTime,

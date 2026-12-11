@@ -24,9 +24,9 @@ export function WeekStrip({ counts, onPick }: Props) {
             role="listitem"
             onClick={() => onPick(iso)}
             aria-label={`${i === 0 ? 'Hoje' : SHORT[d.getDay()]} ${d.getDate()}: ${n} ${n === 1 ? 'item' : 'itens'}`}
-            className={`flex flex-col items-center rounded-xl py-1.5 transition active:scale-95 ${
+            className={`flex flex-col items-center rounded-2xl py-1.5 transition active:scale-95 ${
               i === 0
-                ? 'border border-sky-600 bg-sky-600 text-white'
+                ? 'border border-transparent bg-gradient-to-br from-sky-500 to-indigo-600 text-white shadow-md shadow-sky-600/30'
                 : 'border border-slate-300 bg-transparent text-slate-700 active:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:active:bg-slate-800'
             }`}
           >

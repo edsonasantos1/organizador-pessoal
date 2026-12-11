@@ -4,6 +4,7 @@ import type { OrganizerItem, Tag } from '../types/organizer';
 import { friendlyDate } from '../lib/dates';
 import { recurrenceLabel } from '../lib/recurrence';
 import { TagChip } from './TagChip';
+import { TAG_DOT } from '../lib/tags';
 
 interface Props {
   item: OrganizerItem;
@@ -19,16 +20,22 @@ export function ItemCard({ item, tagsById, showDate, virtualDate, onToggle, onOp
   const done = item.status === 'concluido';
   const checklist = item.checklist ?? [];
   const checked = checklist.filter((c) => c.done).length;
+  const today = toISODate(startOfDay(new Date()));
+  const overdue = !done && !virtualDate && Boolean(item.dueDate && item.dueDate < today);
+  const accent = item.tags.map((id) => tagsById.get(id)).find(Boolean);
   const priority = !done && !virtualDate && item.priorityDate && item.priorityDate >= toISODate(startOfDay(new Date()));
 
   return (
     <li
-      className={`flex items-start gap-3 rounded-xl px-3 py-2.5 ${
+      className={`relative flex items-start gap-3 overflow-hidden rounded-2xl py-3 pr-3 pl-4 ${
         virtualDate
           ? 'border border-dashed border-slate-300 bg-transparent dark:border-slate-700'
-          : 'bg-white shadow-sm ring-1 ring-slate-200 dark:bg-slate-800 dark:ring-slate-700'
+          : 'bg-white shadow-[0_1px_3px_rgba(15,23,42,0.06)] ring-1 ring-slate-200/70 dark:bg-slate-800 dark:ring-slate-700'
       }`}
     >
+      {accent && !virtualDate && (
+        <span className={`absolute inset-y-0 left-0 w-1 ${done ? 'bg-slate-300 dark:bg-slate-600' : TAG_DOT[accent.color]}`} aria-hidden />
+      )}
       {virtualDate ? (
         <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center text-purple-500" aria-label="Repetição">
           <Repeat size={16} />
@@ -65,7 +72,7 @@ export function ItemCard({ item, tagsById, showDate, virtualDate, onToggle, onOp
           className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-slate-500 dark:text-slate-400"
           style={{ fontSize: 'calc(12px * var(--nota-fs, 1))' }}
         >
-          {showDate && item.dueDate && <span>{friendlyDate(item.dueDate)}</span>}
+          {showDate && item.dueDate && <span className={overdue ? 'font-semibold text-rose-600 dark:text-rose-400' : ''}>{friendlyDate(item.dueDate)}</span>}
           {item.dueTime && (
             <span className="inline-flex items-center gap-0.5">
               <Clock size={12} /> {item.dueTime}

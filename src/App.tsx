@@ -18,6 +18,8 @@ import { useTheme } from './hooks/useTheme';
 import { completeItem, reopenItem, restoreItem } from './db/database';
 import { DATE_FILTER_LABELS, DEFAULT_FILTERS, activeFilterCount, applyFilters, type Filters } from './lib/filter';
 import { SIMPLE_STATUS_LABELS, type OrganizerItem } from './types/organizer';
+import { startOfDay, toISODate } from './lib/dates';
+import { TodaySummary } from './components/TodaySummary';
 
 interface ToastState {
   message: string;
@@ -106,6 +108,15 @@ export default function App() {
   const counts = useMemo(() => weekCounts(groups), [groups]);
   const showPanel = view === 'painel' && !searching;
   const cards = useMemo(() => dashboardCards(items ?? [], tags, customOrder), [items, tags, customOrder, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const todayStats = useMemo(() => {
+    const iso = toISODate(startOfDay(new Date()));
+    const pending = (items ?? []).filter((i) => i.status !== 'concluido' && i.status !== 'aguardando');
+    return {
+      today: pending.filter((i) => i.dueDate === iso).length,
+      overdue: pending.filter((i) => i.dueDate && i.dueDate < iso).length,
+      priorities: pending.filter((i) => i.priorityDate === iso).length,
+    };
+  }, [items, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const pendingTotal = useMemo(() => (items ?? []).filter((i) => i.status !== 'concluido').length, [items]);
   const editing = editingId ? items?.find((i) => i.id === editingId) : undefined;
   const nFilters = activeFilterCount(filters);
@@ -148,7 +159,9 @@ export default function App() {
     setToast(null);
   };
 
-  const today = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
+  const now = new Date();
+  const today = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }).format(now);
+  const greeting = now.getHours() < 5 ? 'Boa noite' : now.getHours() < 12 ? 'Bom dia' : now.getHours() < 18 ? 'Boa tarde' : 'Boa noite';
   const total = groups.reduce((n, g) => n + g.entries.length, 0);
   const suggestShutdown = weekMode && panel !== 'shutdown' && shouldSuggestShutdown();
 
@@ -161,18 +174,18 @@ export default function App() {
 
   return (
     <div className="mx-auto flex h-dvh max-w-md flex-col bg-slate-50 dark:bg-slate-950">
-      <header className="space-y-2.5 border-b border-slate-200 bg-white px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 dark:border-slate-800 dark:bg-slate-900">
+      <header className="relative z-10 space-y-3 rounded-b-3xl bg-white px-4 pt-[max(0.9rem,env(safe-area-inset-top))] pb-3 shadow-[0_6px_20px_rgba(15,23,42,0.06)] dark:bg-slate-900">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-lg font-bold text-slate-900 dark:text-slate-100">Organizador</h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400">{today.charAt(0).toUpperCase() + today.slice(1)}</p>
+            <p className="text-xs font-medium tracking-wide text-sky-600 uppercase dark:text-sky-400">{today}</p>
+            <h1 className="text-2xl leading-tight font-extrabold tracking-tight text-slate-900 dark:text-white">{greeting}</h1>
           </div>
-          <div className="-mr-2 flex items-center">
+          <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => setPanel('shutdown')}
             aria-label="Fechamento do dia"
-            className="flex h-10 w-10 items-center justify-center rounded-full text-slate-500 active:bg-slate-100 dark:text-slate-400 dark:active:bg-slate-800"
+            className="flex h-10 w-10 items-center justify-center rounded-2xl bg-slate-100 text-indigo-600 active:scale-95 dark:bg-slate-800 dark:text-indigo-300"
           >
             <Moon size={20} />
           </button>
@@ -180,7 +193,7 @@ export default function App() {
             type="button"
             onClick={() => setPanel('settings')}
             aria-label="Ajustes"
-            className="flex h-10 w-10 items-center justify-center rounded-full text-slate-500 active:bg-slate-100 dark:text-slate-400 dark:active:bg-slate-800"
+            className="flex h-10 w-10 items-center justify-center rounded-2xl bg-slate-100 text-slate-600 active:scale-95 dark:bg-slate-800 dark:text-slate-300"
           >
             <Settings size={20} />
           </button>
@@ -196,7 +209,7 @@ export default function App() {
             placeholder="Pesquisar notas"
             aria-label="Pesquisar notas"
             enterKeyHint="search"
-            className="w-full rounded-xl bg-slate-100 py-2.5 pr-9 pl-10 text-base text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-300 dark:bg-slate-800 dark:text-slate-100 dark:focus:bg-slate-800 dark:focus:ring-sky-800 [&::-webkit-search-cancel-button]:hidden"
+            className="w-full rounded-2xl bg-slate-100 py-2.5 pr-9 pl-10 text-base text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-300 dark:bg-slate-800 dark:text-slate-100 dark:focus:bg-slate-800 dark:focus:ring-sky-800 [&::-webkit-search-cancel-button]:hidden"
           />
           {searching && (
             <button
@@ -256,21 +269,22 @@ export default function App() {
           <button
             type="button"
             onClick={() => setPanel('shutdown')}
-            className="mx-3 mt-3 flex w-[calc(100%-1.5rem)] shrink-0 items-center gap-3 rounded-xl bg-indigo-600 px-4 py-3 text-left text-white shadow-sm active:bg-indigo-700"
+            className="mx-3 mt-3 flex shrink-0 items-center gap-3 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2.5 text-left text-white shadow-md shadow-indigo-600/25 active:scale-[0.99]"
           >
-            <Moon size={22} className="shrink-0" />
-            <span className="flex-1">
-              <span className="block font-semibold">Hora de fechar o dia</span>
-              <span className="block text-sm text-indigo-100">2 minutos para revisar e escolher as prioridades de amanhã.</span>
+            <Moon size={20} className="shrink-0" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold">Hora de fechar o dia</span>
+              <span className="block truncate text-xs text-indigo-100">Revise e escolha as prioridades de amanhã</span>
             </span>
+            <ChevronRight size={18} className="shrink-0 opacity-80" />
           </button>
         )}
         {overdueDays !== null && !searching && (
-          <div className="mx-3 mt-3 flex shrink-0 items-center gap-3 rounded-xl bg-amber-100 px-4 py-3 text-amber-900 dark:bg-amber-900/50 dark:text-amber-100">
-            <HardDriveDownload size={22} className="shrink-0" />
-            <span className="flex-1 text-sm">
+          <div className="mx-3 mt-3 flex shrink-0 items-center gap-3 rounded-2xl bg-amber-100 px-4 py-2.5 text-amber-900 ring-1 ring-amber-200 dark:bg-amber-900/40 dark:text-amber-100 dark:ring-amber-800">
+            <HardDriveDownload size={20} className="shrink-0" />
+            <span className="min-w-0 flex-1 text-sm">
               <span className="block font-semibold">Faz {overdueDays} dias sem backup</span>
-              Garanta suas notas em um toque.
+              <span className="block truncate text-xs opacity-80">Garanta suas notas em um toque</span>
             </span>
             <button
               type="button"
@@ -283,11 +297,21 @@ export default function App() {
                 }
                 void checkBackup();
               }}
-              className="shrink-0 rounded-lg bg-amber-600 px-3 py-2 text-sm font-semibold text-white active:bg-amber-700"
+              className="shrink-0 rounded-xl bg-amber-600 px-3 py-2 text-sm font-semibold text-white active:bg-amber-700"
             >
               Fazer agora
             </button>
           </div>
+        )}
+        {showPanel && items && (
+          <TodaySummary
+            today={todayStats.today}
+            overdue={todayStats.overdue}
+            priorities={todayStats.priorities}
+            onToday={() => openList({ ...DEFAULT_FILTERS, date: 'hoje' })}
+            onOverdue={() => openList({ ...DEFAULT_FILTERS, date: 'atrasados' })}
+            onPriorities={() => openList(DEFAULT_FILTERS)}
+          />
         )}
         {showPanel && items && (
           <div className="min-h-0 flex-1 p-3">
@@ -306,9 +330,10 @@ export default function App() {
           <div className="space-y-5 px-3 py-4">
             {groups.map((s) => (
               <section key={s.key} id={s.date ? `grupo-${s.date}` : undefined} className="scroll-mt-2">
-                <h2 className={`mb-2 flex items-center gap-1 px-1 text-xs font-semibold uppercase tracking-wide ${s.tone ?? 'text-slate-500 dark:text-slate-400'}`}>
+                <h2 className={`mb-2 flex items-center gap-1.5 px-1 text-xs font-bold uppercase tracking-wider ${s.tone ?? 'text-slate-500 dark:text-slate-400'}`}>
                   {s.icon === 'star' && <Star size={13} className="fill-amber-400 text-amber-500" />}
-                  {s.title} <span className="font-normal text-slate-400 dark:text-slate-500">· {s.entries.length}</span>
+                  {s.title}
+                  <span className="rounded-full bg-slate-200/70 px-1.5 py-px text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">{s.entries.length}</span>
                 </h2>
                 <ul className="space-y-2">
                   {s.entries.map(({ item, virtualDate }) => (
@@ -329,12 +354,14 @@ export default function App() {
         )}
       </main>
 
+      <div className="relative">
+        {toast && <Toast message={toast.message} actionLabel={toast.undo ? 'Desfazer' : undefined} onAction={undo} />}
       {showPanel && (
         <div className="px-3 pb-2">
           <button
             type="button"
             onClick={() => openList(DEFAULT_FILTERS)}
-            className="flex w-full items-center justify-between rounded-xl bg-sky-600 px-4 py-3 text-left text-white shadow-sm active:bg-sky-700"
+            className="flex w-full items-center justify-between rounded-2xl bg-gradient-to-r from-sky-600 to-indigo-600 px-4 py-3 text-left text-white shadow-md shadow-sky-700/25 active:scale-[0.99]"
           >
             <span className="font-semibold">Ver todas</span>
             <span className="flex items-center gap-1 text-sm text-sky-100">
@@ -344,9 +371,13 @@ export default function App() {
         </div>
       )}
 
-      <QuickCapture tags={tags} initialText={sharedText} onSaved={(title) => showToast({ message: `Anotado: ${title}` })} />
-
-      {toast && <Toast message={toast.message} actionLabel={toast.undo ? 'Desfazer' : undefined} onAction={undo} />}
+      <QuickCapture
+        tags={tags}
+        initialText={sharedText}
+        defaultTagIds={view === 'lista' && !searching && filters.tags.length ? [filters.tags[0]] : []}
+        onSaved={(title, names) => showToast({ message: names.length ? `Anotado em ${names.join(', ')}: ${title}` : `Anotado: ${title}` })}
+      />
+      </div>
 
       {editing && (
         <ItemEditor
