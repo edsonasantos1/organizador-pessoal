@@ -2,7 +2,7 @@ import Dexie, { type EntityTable } from 'dexie';
 import type { ChecklistEntry, OrganizerItem, Tag } from '../types/organizer';
 import type { ParsedCapture } from '../lib/parseCapture';
 import { nextOccurrence } from '../lib/recurrence';
-import { DEFAULT_TAGS, TAG_COLORS, findTag } from '../lib/tags';
+import { DEFAULT_TAGS, LEGACY_TAGS, TAG_COLORS, findTag } from '../lib/tags';
 
 export const db = new Dexie('OrganizadorPessoal') as Dexie & {
   items: EntityTable<OrganizerItem, 'id'>;
@@ -14,9 +14,9 @@ db.version(1).stores({
   items: 'id, status, context, dueDate, updatedAt, deleted',
 });
 
-function defaultTags(): Tag[] {
+function makeTags(list: typeof DEFAULT_TAGS): Tag[] {
   const now = Date.now();
-  return DEFAULT_TAGS.map((t, i) => ({ ...t, order: i, updatedAt: now, deleted: false }));
+  return list.map((t, i) => ({ ...t, order: i, updatedAt: now, deleted: false }));
 }
 
 // v2: contextos fixos viram etiquetas editáveis; itens ganham tags[] e checklist.
@@ -26,7 +26,8 @@ db.version(2)
     tags: 'id, order',
   })
   .upgrade(async (tx) => {
-    await tx.table('tags').bulkPut(defaultTags());
+    // Bancos da v1 guardam o contexto pelo id antigo: convertemos usando as etiquetas antigas.
+    await tx.table('tags').bulkPut(makeTags(LEGACY_TAGS));
     await tx
       .table('items')
       .toCollection()
@@ -40,7 +41,7 @@ db.version(2)
 db.version(3).stores({ meta: 'key' });
 
 db.on('populate', async (tx) => {
-  await tx.table('tags').bulkAdd(defaultTags());
+  await tx.table('tags').bulkAdd(makeTags(DEFAULT_TAGS));
 });
 
 // ---------- Etiquetas ----------

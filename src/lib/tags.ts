@@ -44,8 +44,20 @@ export const TAG_DOT: Record<TagColor, string> = {
   emerald: 'bg-emerald-500', orange: 'bg-orange-500', teal: 'bg-teal-500', pink: 'bg-pink-500',
 };
 
-/** Etiquetas iniciais (os antigos contextos de vida). Os ids são estáveis para migração. */
+/** Etiquetas criadas em uma instalação nova. Poucas e genéricas: a pessoa cria o resto em Ajustes. */
 export const DEFAULT_TAGS: Array<Pick<Tag, 'id' | 'name' | 'color'>> = [
+  { id: 'trabalho', name: 'Trabalho', color: 'blue' },
+  { id: 'estudos', name: 'Estudos', color: 'amber' },
+  { id: 'saude', name: 'Saúde', color: 'emerald' },
+  { id: 'familia', name: 'Família', color: 'rose' },
+  { id: 'pessoal', name: 'Pessoal', color: 'violet' },
+];
+
+/**
+ * Etiquetas das primeiras versões (os antigos contextos de vida). Só servem para converter
+ * bancos antigos (v1) e para os ids continuarem valendo nos atalhos de quem já usa o app.
+ */
+export const LEGACY_TAGS: Array<Pick<Tag, 'id' | 'name' | 'color'>> = [
   { id: 'clt_contabilidade', name: 'CLT & Contabilidade', color: 'blue' },
   { id: 'empresa_1', name: 'Empresa 1', color: 'indigo' },
   { id: 'empresa_2', name: 'Empresa 2', color: 'violet' },
@@ -56,15 +68,24 @@ export const DEFAULT_TAGS: Array<Pick<Tag, 'id' | 'name' | 'color'>> = [
   { id: 'saude_caminhada', name: 'Saúde & Caminhada', color: 'emerald' },
 ];
 
-/** Atalhos após # para as etiquetas iniciais. */
-const ALIASES: Record<string, string> = {
-  clt: 'clt_contabilidade', contabilidade: 'clt_contabilidade', trabalho: 'clt_contabilidade',
-  empresa1: 'empresa_1', e1: 'empresa_1', empresa2: 'empresa_2', e2: 'empresa_2',
-  faculdade: 'faculdade', facul: 'faculdade',
-  ingles: 'atualizacao_ingles', estudos: 'atualizacao_ingles', atualizacao: 'atualizacao_ingles',
-  fe: 'fe_igreja', igreja: 'fe_igreja',
-  casamento: 'casamento_lazer', lazer: 'casamento_lazer',
-  saude: 'saude_caminhada', caminhada: 'saude_caminhada',
+/**
+ * Atalhos após #: cada um lista os ids candidatos, e vale o primeiro que existir.
+ * Os ids antigos vêm primeiro para quem já usa as etiquetas das versões anteriores.
+ */
+const ALIASES: Record<string, string[]> = {
+  // ids antigos
+  clt: ['clt_contabilidade'], contabilidade: ['clt_contabilidade'],
+  empresa1: ['empresa_1'], e1: ['empresa_1'], empresa2: ['empresa_2'], e2: ['empresa_2'],
+  atualizacao: ['atualizacao_ingles'], fe: ['fe_igreja'], igreja: ['fe_igreja'],
+  casamento: ['casamento_lazer'], caminhada: ['saude_caminhada'],
+  // atalhos para as etiquetas novas (e para as antigas, quando existirem)
+  trabalho: ['clt_contabilidade', 'trabalho'], work: ['trabalho'], emprego: ['trabalho'], empresa: ['trabalho'],
+  estudos: ['atualizacao_ingles', 'estudos'], estudo: ['estudos', 'atualizacao_ingles'], estudar: ['estudos'],
+  facul: ['faculdade', 'estudos'], faculdade: ['faculdade', 'estudos'], curso: ['estudos'], escola: ['estudos'],
+  ingles: ['atualizacao_ingles', 'estudos'], idiomas: ['atualizacao_ingles', 'estudos'],
+  saude: ['saude_caminhada', 'saude'], treino: ['saude_caminhada', 'saude'], academia: ['saude_caminhada', 'saude'], medico: ['saude_caminhada', 'saude'],
+  familia: ['familia', 'casamento_lazer'], lazer: ['casamento_lazer', 'familia'], filhos: ['familia'],
+  pessoal: ['pessoal'], casa: ['pessoal'], financas: ['pessoal'],
 };
 
 /** Chave de comparação: minúsculas, sem acento, só letras e números. */
@@ -80,7 +101,7 @@ export function findTag(word: string, tags: Tag[]): Tag | undefined {
   return (
     live.find((t) => tagKey(t.name) === k) ??
     live.find((t) => tagKey(t.id) === k) ??
-    live.find((t) => t.id === ALIASES[k]) ??
+    (ALIASES[k] ?? []).map((id) => live.find((t) => t.id === id)).find(Boolean) ??
     live.find((t) => tagKey(t.name.split(/[\s&]+/)[0]) === k)
   );
 }

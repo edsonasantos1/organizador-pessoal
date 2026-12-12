@@ -234,7 +234,7 @@ export function SettingsSheet({ theme, onTheme, tags, customOrder, panelIds, onC
         <section>
           <span className={label}>Etiquetas</span>
           <p className="mb-2 text-sm text-slate-500 dark:text-slate-400">
-            Toque na bolinha para mudar a cor e no nome para renomear. Na anotação rápida, use # e a primeira palavra (ex.: #faculdade).
+            Toque na bolinha para mudar a cor e no nome para renomear. Na anotação rápida, use # e a primeira palavra (ex.: #estudos).
           </p>
           <div className="mb-2 grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
             {(['alfabetica', 'personalizada'] as TagOrderMode[]).map((m) => (

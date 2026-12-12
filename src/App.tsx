@@ -462,7 +462,7 @@ function Empty({ filtered }: { filtered: boolean }) {
       <p className="text-lg font-medium text-slate-700 dark:text-slate-200">Nada pendente por aqui.</p>
       <p className="mt-2 text-sm">
         Anote o que está na sua cabeça no campo abaixo. Escreva a data do seu jeito: "amanhã 14h", "sexta", "dia 20",
-        "toda quarta 19h30". Use # para a etiqueta: #faculdade, #clt, #igreja, #saude.
+        "toda quarta 19h30". Use # para a etiqueta: #trabalho, #estudos, #saude.
       </p>
     </div>
   );
