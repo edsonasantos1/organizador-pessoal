@@ -12,10 +12,11 @@ import { DailyShutdown } from './components/DailyShutdown';
 import { shouldSuggestShutdown } from './lib/shutdown';
 import { TagDashboard } from './components/TagDashboard';
 import { backupOverdueDays, notifyBackupOverdue, registerPeriodicCheck, runScheduledBackupIfDue, writeBackup } from './lib/backup';
-import { dashboardCards, loadCustomOrder, saveCustomOrder } from './lib/dashboard';
+import { dashboardCards, loadCustomOrder, readLegacyPanelOrder, saveCustomOrder } from './lib/dashboard';
 import { groupItems, useAllItems, useTags, weekCounts } from './hooks/useItems';
 import { useTheme } from './hooks/useTheme';
-import { completeItem, reopenItem, restoreItem } from './db/database';
+import { completeItem, reopenItem, reorderTags, restoreItem } from './db/database';
+import { markCustomOrderSaved } from './lib/tagOrder';
 import { DATE_FILTER_LABELS, DEFAULT_FILTERS, activeFilterCount, applyFilters, type Filters } from './lib/filter';
 import { SIMPLE_STATUS_LABELS, type OrganizerItem } from './types/organizer';
 import { startOfDay, toISODate } from './lib/dates';
@@ -54,7 +55,20 @@ export default function App() {
   const [overdueDays, setOverdueDays] = useState<number | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [view, setView] = useState<'painel' | 'lista'>('painel');
-  const [customOrder, setCustomOrder] = useState<string[] | null>(loadCustomOrder);
+  const [customOrder, setCustomOrder] = useState<boolean>(loadCustomOrder);
+
+  // Migração única: a ordem que você tinha arrastado no painel vira a "Minha ordem" das etiquetas.
+  useEffect(() => {
+    const legacy = readLegacyPanelOrder();
+    if (!legacy || tags.length === 0) return;
+    const known = legacy.filter((id) => tags.some((t) => t.id === id));
+    const rest = [...tags].sort((a, b) => a.order - b.order).map((t) => t.id).filter((id) => !known.includes(id));
+    void reorderTags([...known, ...rest]).then(() => {
+      markCustomOrderSaved();
+      saveCustomOrder(true);
+      setCustomOrder(true);
+    });
+  }, [tags]);
   const [toast, setToast] = useState<ToastState | null>(null);
   const timer = useRef<number | undefined>(undefined);
   // Recalcula "hoje" quando o app volta a ficar visível (ex.: aberto de um dia para o outro).
@@ -319,8 +333,12 @@ export default function App() {
               cards={cards}
               onOpen={(id) => openList({ ...DEFAULT_FILTERS, tags: [id] })}
               onReorder={(ids) => {
-                saveCustomOrder(ids);
-                setCustomOrder(ids);
+                // A ordem do painel é a "Minha ordem": os cartões mostrados vêm primeiro, o resto segue como estava.
+                const rest = [...tags].sort((a, b) => a.order - b.order).map((t) => t.id).filter((id) => !ids.includes(id));
+                void reorderTags([...ids, ...rest]);
+                markCustomOrderSaved();
+                saveCustomOrder(true);
+                setCustomOrder(true);
               }}
             />
           </div>
@@ -402,10 +420,15 @@ export default function App() {
           theme={theme}
           onTheme={setTheme}
           tags={tags}
-          customOrder={customOrder !== null}
+          customOrder={customOrder}
+          panelIds={cards.map((c) => c.tag.id)}
+          onCustomizeOrder={() => {
+            saveCustomOrder(true);
+            setCustomOrder(true);
+          }}
           onResetOrder={() => {
-            saveCustomOrder(null);
-            setCustomOrder(null);
+            saveCustomOrder(false);
+            setCustomOrder(false);
           }}
           onMessage={(m) => showToast({ message: m })}
           onClose={() => {

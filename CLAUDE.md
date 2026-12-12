@@ -165,4 +165,4 @@ Ver `PLANO.md` para o plano completo.
 - Usar `VITE_GOOGLE_CLIENT_ID` no arquivo `.env` (incluir `.env.example` no repositório e manter `.env` no `.gitignore`).
 - Código limpo, componentes pequenos e tipagem estrita (`strict: true` no `tsconfig.json`).
 - Evitar bibliotecas pesadas de UI; priorizar componentes leves em Tailwind CSS com estados claros de foco, toque e feedback visual.
-- Não adicionar recursos não solicitados (como gamificação complexa, gráficos pesados ou notificações invasivas) que aumentem a ansiedade do usuário.
+- Não adicionar recursos não solicitados (como gamificação complexa, gráficos pesados ou notificações invasivas) que aumentem a ansiedade do usuário.- **Ordem única (12/12/2026):** a ordem dos cartões da tela inicial e a lista "Minha ordem" (Ajustes) são a mesma (`tag.order`). Arrastar em um lugar atualiza o outro; as 9 primeiras da lista viram os cartões, mesmo sem notas. Sem ordem própria, o painel fica automático (mais notas primeiro).

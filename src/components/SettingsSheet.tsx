@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { GripVertical, Monitor, Moon, Plus, Sun, Trash2 } from 'lucide-react';
+import { GripVertical, LayoutGrid, Monitor, Moon, Plus, Sun, Trash2 } from 'lucide-react';
 import type { Tag, TagColor } from '../types/organizer';
 import { TAG_COLORS, TAG_DOT } from '../lib/tags';
+import { MAX_CARDS } from '../lib/dashboard';
 import { createTag, deleteTag, reorderTags, updateTag } from '../db/database';
 import { hasSavedCustomOrder, markCustomOrderSaved, setTagOrderMode, useTagOrderMode, type TagOrderMode } from '../lib/tagOrder';
 import { FONT_LABELS, useNoteFont, type NoteFont } from '../hooks/useNoteFont';
@@ -17,6 +18,10 @@ interface Props {
   onTheme: (t: ThemeChoice) => void;
   tags: Tag[];
   customOrder: boolean;
+  /** Ids dos cartões que o painel mostra agora, na ordem. */
+  panelIds: string[];
+  /** O painel passa a seguir a "Minha ordem". */
+  onCustomizeOrder: () => void;
   onResetOrder: () => void;
   onMessage: (m: string) => void;
   onClose: () => void;
@@ -24,7 +29,7 @@ interface Props {
 
 const label = 'mb-2 block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400';
 
-function TagRow({ tag, draggable }: { tag: Tag; draggable: boolean }) {
+function TagRow({ tag, draggable, highlighted = false }: { tag: Tag; draggable: boolean; highlighted?: boolean }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: tag.id,
     disabled: !draggable,
@@ -43,7 +48,7 @@ function TagRow({ tag, draggable }: { tag: Tag; draggable: boolean }) {
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={`py-2 ${isDragging ? 'relative z-10 rounded-xl bg-white shadow-lg dark:bg-slate-800' : ''}`}
+      className={`py-2 ${highlighted ? 'rounded-xl bg-sky-50 px-2 dark:bg-sky-950/40' : ''} ${isDragging ? 'relative z-10 rounded-xl bg-white shadow-lg dark:bg-slate-800' : ''}`}
     >
       <div className="flex items-center gap-2">
         {draggable && (
@@ -115,7 +120,7 @@ function TagRow({ tag, draggable }: { tag: Tag; draggable: boolean }) {
   );
 }
 
-export function SettingsSheet({ theme, onTheme, tags, customOrder, onResetOrder, onMessage, onClose }: Props) {
+export function SettingsSheet({ theme, onTheme, tags, customOrder, panelIds, onCustomizeOrder, onResetOrder, onMessage, onClose }: Props) {
   const [newName, setNewName] = useState('');
   const orderMode = useTagOrderMode();
   const [font, setFont] = useNoteFont();
@@ -125,10 +130,13 @@ export function SettingsSheet({ theme, onTheme, tags, customOrder, onResetOrder,
   );
 
   const chooseOrder = async (m: TagOrderMode) => {
-    // Na primeira vez, a ordem personalizada parte da ordem alfabética atual.
+    // Na primeira vez, a "Minha ordem" parte do que o painel mostra agora (para nada mudar de lugar),
+    // seguido das demais etiquetas em ordem alfabética.
     if (m === 'personalizada' && !hasSavedCustomOrder()) {
-      await reorderTags(tags.map((t) => t.id));
+      const rest = tags.filter((t) => !panelIds.includes(t.id)).map((t) => t.id);
+      await reorderTags([...panelIds, ...rest]);
       markCustomOrderSaved();
+      onCustomizeOrder();
     }
     setTagOrderMode(m);
   };
@@ -137,6 +145,8 @@ export function SettingsSheet({ theme, onTheme, tags, customOrder, onResetOrder,
     if (!over || active.id === over.id) return;
     const ids = tags.map((t) => t.id);
     void reorderTags(arrayMove(ids, ids.indexOf(String(active.id)), ids.indexOf(String(over.id))));
+    // Mexer na "Minha ordem" também reordena o painel da tela inicial.
+    onCustomizeOrder();
   };
   const themes: Array<{ id: ThemeChoice; label: string; icon: typeof Sun }> = [
     { id: 'claro', label: 'Claro', icon: Sun },
@@ -204,7 +214,7 @@ export function SettingsSheet({ theme, onTheme, tags, customOrder, onResetOrder,
         <section>
           <span className={label}>Painel</span>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Mostra até 9 etiquetas. {customOrder ? 'Você está usando a sua ordem (arrastando os cartões).' : 'Ordem automática: mais notas primeiro. Segure e arraste um cartão para mudar.'}
+            Mostra até 9 etiquetas. {customOrder ? 'Segue a sua ordem: são as 9 primeiras de "Minha ordem", em Etiquetas, aqui embaixo. Arrastar um cartão na tela inicial também muda aquela lista.' : 'Ordem automática: mais notas primeiro. Segure e arraste um cartão para fixar a sua ordem.'}
           </p>
           {customOrder && (
             <button
@@ -242,14 +252,32 @@ export function SettingsSheet({ theme, onTheme, tags, customOrder, onResetOrder,
             ))}
           </div>
           {orderMode === 'personalizada' && (
-            <p className="mb-1 text-sm text-slate-500 dark:text-slate-400">Arraste pelo ícone ⋮⋮ para mudar a ordem.</p>
+            <p className="mb-1 text-sm text-slate-500 dark:text-slate-400">
+              Arraste pelo ícone ⋮⋮ para mudar a ordem.{' '}
+              {customOrder
+                ? 'As 9 primeiras aparecem como cartões na tela inicial, mesmo sem notas.'
+                : 'O painel está em ordem automática; ao arrastar aqui, ele passa a seguir esta lista.'}
+            </p>
           )}
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
             <SortableContext items={tags.map((t) => t.id)} strategy={verticalListSortingStrategy}>
               <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-                {tags.map((t) => (
-                  <TagRow key={t.id} tag={t} draggable={orderMode === 'personalizada'} />
-                ))}
+                {tags.map((t, i) => {
+                  const mark = orderMode === 'personalizada' && customOrder;
+                  return (
+                    <Fragment key={t.id}>
+                      {mark && i === 0 && (
+                        <li className="flex items-center gap-1.5 pt-1 pb-1.5 text-xs font-bold tracking-wider text-sky-700 uppercase dark:text-sky-300">
+                          <LayoutGrid size={13} /> Na tela inicial
+                        </li>
+                      )}
+                      {mark && i === MAX_CARDS && (
+                        <li className="pt-3 pb-1.5 text-xs font-bold tracking-wider text-slate-500 uppercase dark:text-slate-400">Demais etiquetas</li>
+                      )}
+                      <TagRow tag={t} draggable={orderMode === 'personalizada'} highlighted={mark && i < MAX_CARDS} />
+                    </Fragment>
+                  );
+                })}
               </ul>
             </SortableContext>
           </DndContext>
