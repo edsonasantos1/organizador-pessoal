@@ -71,7 +71,7 @@ export function BackupSettings({ onMessage }: { onMessage: (m: string) => void }
       <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
         {freq === 'manual'
           ? 'Backup só quando você tocar em "Fazer backup agora".'
-          : `Feito ${freq === 'diario' ? 'todo dia' : 'uma vez por semana'} de madrugada (na primeira vez que você abrir o app depois das 3h). Ficam guardados os 2 mais recentes de cada tipo.`}
+          : `Feito ${freq === 'diario' ? 'todo dia' : 'uma vez por semana'} de madrugada (na primeira vez que você abrir o app depois das 3h). Fica guardado só o mais recente de cada tipo.`}
       </p>
 
       <div className="mt-3 flex items-start gap-3 rounded-xl bg-slate-50 px-3 py-3 dark:bg-slate-800">

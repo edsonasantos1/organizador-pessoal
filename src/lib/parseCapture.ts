@@ -1,6 +1,7 @@
 import type { Recurrence } from '../types/organizer';
 import { normalize } from './text';
-import { addDays, startOfDay, toISODate } from './dates';
+import { addDays, fromISODate, startOfDay, toISODate } from './dates';
+import { nextOccurrence } from './recurrence';
 
 export interface ParsedCapture {
   title: string;
@@ -21,7 +22,7 @@ const MONTH_INDEX: Record<string, number> = {
   julho: 6, agosto: 7, setembro: 8, outubro: 9, novembro: 10, dezembro: 11,
 };
 // Preposições que podem vir antes de uma data e devem sair do título junto com ela.
-const PREP = '(?:(?:ate|para|pra|no|na|nesta|neste|nessa|nesse|em|de|dia)\\s+)?';
+const PREP = '(?:(?:a partir de|ate|para|pra|no|na|nesta|neste|nessa|nesse|em|de|dia)\\s+)?';
 
 function nextWeekday(today: Date, weekday: number, forceNextWeek = false): Date {
   let diff = (weekday - today.getDay() + 7) % 7;
@@ -85,6 +86,14 @@ export function parseCapture(raw: string, now: Date = new Date()): ParsedCapture
     const weekday = WEEKDAY_INDEX[m[1]];
     result.recurrence = { kind: 'weekly', weekday };
     date = nextWeekday(today, weekday);
+  } else if ((m = take(/\ba cada (\d{1,3}) (dias?|semanas?|mes|meses|anos?)\b/))) {
+    const every = Number(m[1]);
+    const w = m[2];
+    const unit = w.startsWith('dia') ? 'day' : w.startsWith('semana') ? 'week' : w.startsWith('mes') ? 'month' : 'year';
+    if (every >= 1) {
+      // A data de início pode vir no texto ("a cada 15 dias a partir de sexta"); senão, hoje.
+      result.recurrence = { kind: 'interval', every, unit };
+    }
   } else if ((m = take(/\b(?:todo dia|todos os dias|diariamente)\b/))) {
     result.recurrence = { kind: 'daily' };
     date = today;
@@ -119,6 +128,13 @@ export function parseCapture(raw: string, now: Date = new Date()): ParsedCapture
     }
   }
 
+  // Recorrência "a cada N": começa na data escrita ou hoje.
+  if (result.recurrence?.kind === 'interval') {
+    date ??= today;
+    const { unit } = result.recurrence;
+    if (unit === 'month' || unit === 'year') result.recurrence.anchorDay = date.getDate();
+  }
+
   // 4. Horário: 10h, 10h30, 10:30, às 10, meio-dia
   let time: string | undefined;
   if (take(/\b(?:(?:as|a|ao) )?meio[- ]dia\b/)) time = '12:00';
@@ -144,8 +160,7 @@ export function parseCapture(raw: string, now: Date = new Date()): ParsedCapture
   if (date && time && result.recurrence && toISODate(date) === toISODate(today)) {
     const [h, min] = time.split(':').map(Number);
     if (new Date(today.getFullYear(), today.getMonth(), today.getDate(), h, min) <= now) {
-      const r = result.recurrence;
-      date = r.kind === 'daily' ? addDays(today, 1) : r.kind === 'weekly' ? addDays(today, 7) : nextMonthDay(addDays(today, 1), r.day);
+      date = fromISODate(nextOccurrence(result.recurrence, toISODate(today)));
     }
   }
   if (date) result.dueDate = toISODate(date);

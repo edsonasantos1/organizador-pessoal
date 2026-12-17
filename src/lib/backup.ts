@@ -1,9 +1,10 @@
 import { db, getMeta, setMeta } from '../db/database';
-import type { OrganizerItem, Tag } from '../types/organizer';
+import type { Attachment, OrganizerItem, Tag } from '../types/organizer';
 
 /**
  * Backup no próprio aparelho, em arquivos JSON na área de arquivos do app (Origin Private File System).
- * Cada tipo (diário, semanal, manual) tem 2 vagas; um backup novo substitui o mais antigo do mesmo tipo.
+ * Cada tipo (diário, semanal, manual, segurança) guarda só o arquivo mais recente: um backup novo substitui o anterior.
+ * Fotos e áudios das anotações vão junto, em base64.
  */
 export type BackupKind = 'diario' | 'semanal' | 'manual' | 'seguranca';
 export type BackupFrequency = 'semanal' | 'diario' | 'manual';
@@ -15,7 +16,6 @@ export const KIND_LABELS: Record<BackupKind, string> = {
   seguranca: 'Antes da última restauração',
 };
 
-const SLOTS: Record<BackupKind, number> = { diario: 2, semanal: 2, manual: 2, seguranca: 1 };
 const FREQ_KEY = 'organizador.backup.frequencia';
 const LAST_KEY = 'organizador.backup.ultimo.';
 const DIR = 'backups';
@@ -29,6 +29,26 @@ export interface BackupPayload {
   createdAt: number;
   items: OrganizerItem[];
   tags: Tag[];
+  /** Anexos com o conteúdo em base64 (a partir da versão 3). */
+  attachments?: BackupAttachment[];
+}
+
+type BackupAttachment = Omit<Attachment, 'blob'> & { data: string };
+
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(',')[1] ?? '');
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
+}
+
+function base64ToBlob(data: string, mime: string): Blob {
+  const bin = atob(data);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: mime });
 }
 
 export interface BackupInfo {
@@ -66,38 +86,32 @@ async function readFile(name: string): Promise<File | null> {
 }
 
 async function snapshot(kind: BackupKind): Promise<BackupPayload> {
-  const [items, tags] = await Promise.all([db.items.toArray(), db.tags.toArray()]);
-  return { app: 'organizador-pessoal', version: 2, kind, createdAt: Date.now(), items, tags };
+  const [items, tags, atts] = await Promise.all([db.items.toArray(), db.tags.toArray(), db.attachments.toArray()]);
+  const live = new Set(items.filter((i) => !i.deleted).map((i) => i.id));
+  const attachments = await Promise.all(
+    atts
+      .filter((a) => live.has(a.itemId))
+      .map(async ({ blob, ...rest }) => ({ ...rest, data: await blobToBase64(blob) })),
+  );
+  return { app: 'organizador-pessoal', version: 3, kind, createdAt: Date.now(), items, tags, attachments };
 }
 
-/** Grava um backup do tipo indicado na vaga livre ou na mais antiga. */
+const fileFor = (kind: BackupKind) => `backup-${kind}.json`;
+
+/** Grava o backup do tipo indicado, substituindo o anterior do mesmo tipo. */
 export async function writeBackup(kind: BackupKind): Promise<BackupInfo> {
   const payload = await snapshot(kind);
-  const names = Array.from({ length: SLOTS[kind] }, (_, i) => `backup-${kind}-${i + 1}.json`);
-  let target = names[0];
-  let oldest = Infinity;
-  for (const n of names) {
-    const f = await readFile(n);
-    if (!f) {
-      target = n;
-      break;
-    }
-    let created = f.lastModified;
-    try {
-      created = (JSON.parse(await f.text()) as BackupPayload).createdAt ?? created;
-    } catch {
-      created = 0; // arquivo ilegível: é o primeiro a ser substituído
-    }
-    if (created < oldest) {
-      oldest = created;
-      target = n;
-    }
-  }
   const text = JSON.stringify(payload);
-  const handle = await (await dir()).getFileHandle(target, { create: true });
+  const folder = await dir();
+  const target = fileFor(kind);
+  const handle = await folder.getFileHandle(target, { create: true });
   const w = await handle.createWritable();
   await w.write(text);
   await w.close();
+  // Versões antigas guardavam 2 por tipo (backup-<tipo>-1.json e -2.json): remove depois de gravar o novo.
+  for (const old of [`backup-${kind}-1.json`, `backup-${kind}-2.json`]) {
+    await folder.removeEntry(old).catch(() => undefined);
+  }
   localStorage.setItem(LAST_KEY + kind, String(payload.createdAt));
   if (kind !== 'seguranca') await setMeta('lastBackupAt', payload.createdAt);
   return { name: target, kind, createdAt: payload.createdAt, notes: payload.items.filter((i) => !i.deleted).length, size: text.length };
@@ -129,11 +143,17 @@ function validate(p: unknown): BackupPayload {
 
 async function replaceAll(b: BackupPayload): Promise<void> {
   if ((await db.items.count()) > 0) await writeBackup('seguranca');
-  await db.transaction('rw', db.items, db.tags, async () => {
+  const attachments = b.attachments?.map(({ data, ...rest }) => ({ ...rest, blob: base64ToBlob(data, rest.mime) }));
+  await db.transaction('rw', db.items, db.tags, db.attachments, async () => {
     await db.items.clear();
     await db.tags.clear();
     await db.tags.bulkPut(b.tags);
     await db.items.bulkPut(b.items.map((i) => ({ ...i, tags: i.tags ?? [] })));
+    // Backups antigos não têm anexos: nesse caso os anexos atuais ficam como estão.
+    if (attachments) {
+      await db.attachments.clear();
+      await db.attachments.bulkPut(attachments);
+    }
   });
 }
 
