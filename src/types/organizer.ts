@@ -34,6 +34,8 @@ export interface OrganizerItem {
   completedAt?: number;
   /** Data (YYYY-MM-DD) em que este item é uma das 3 prioridades do dia. */
   priorityDate?: string;
+  /** Origem de uma nota importada (ex.: "trello:<id do cartão>"), para não importar duas vezes. */
+  importedFrom?: string;
   createdAt: number;
   updatedAt: number;
   deleted: boolean;

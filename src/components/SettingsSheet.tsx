@@ -12,6 +12,7 @@ import { FONT_LABELS, useNoteFont, type NoteFont } from '../hooks/useNoteFont';
 import type { ThemeChoice } from '../hooks/useTheme';
 import { Sheet } from './Sheet';
 import { BackupSettings } from './BackupSettings';
+import { TrelloImport } from './TrelloImport';
 
 interface Props {
   theme: ThemeChoice;
@@ -229,6 +230,10 @@ export function SettingsSheet({ theme, onTheme, tags, customOrder, panelIds, onC
 
         <section>
           <BackupSettings onMessage={onMessage} />
+        </section>
+
+        <section>
+          <TrelloImport onMessage={onMessage} />
         </section>
 
         <section>
