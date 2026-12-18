@@ -1,13 +1,15 @@
-import { useRef, useState } from 'react';
-import { Check, Copy, CopyPlus, Plus, Trash2, X } from 'lucide-react';
-import type { ChecklistEntry, OrganizerItem, Recurrence, SimpleStatus, Tag } from '../types/organizer';
+import { useLayoutEffect, useRef, useState, type TextareaHTMLAttributes } from 'react';
+import { Check, ChevronRight, Copy, CopyPlus, Image as ImageIcon, Mic, Plus, Trash2, X } from 'lucide-react';
+import type { ChecklistEntry, IntervalUnit, OrganizerItem, Recurrence, SimpleStatus, Tag } from '../types/organizer';
 import { SIMPLE_STATUS_LABELS, simpleStatus } from '../types/organizer';
 import { createTag, deleteItem, duplicateItem, saveItem } from '../db/database';
 import { friendlyDate } from '../lib/dates';
-import { recurrenceLabel } from '../lib/recurrence';
+import { recurrenceLabel, unitName } from '../lib/recurrence';
 import { fromISODate, toISODate } from '../lib/dates';
 import { Sheet } from './Sheet';
 import { TagChip } from './TagChip';
+import { NotesEditor } from './NotesEditor';
+import { useAttachments } from '../hooks/useAttachments';
 
 interface Props {
   item: OrganizerItem;
@@ -19,6 +21,21 @@ interface Props {
 }
 
 type RepeatKind = 'none' | Recurrence['kind'];
+
+/** Campo de texto que cresce com o conteúdo, para mostrar o texto inteiro em várias linhas. */
+function AutoTextarea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [props.value]);
+  return <textarea {...props} rows={1} ref={ref} />;
+}
+
+const NEW_ENTRY_ID = 'nova-acao-checklist';
+const UNITS: IntervalUnit[] = ['day', 'week', 'month', 'year'];
 
 const label = 'mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400';
 const input =
@@ -34,7 +51,10 @@ export function ItemEditor({ item, tags, onClose, onDeleted, onDuplicated, onMes
   const [newEntry, setNewEntry] = useState('');
   const [newTag, setNewTag] = useState<string | null>(null);
   const deleted = useRef(false);
-  const newEntryRef = useRef<HTMLInputElement>(null);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const attachments = useAttachments(item.id);
+  const imageCount = attachments.filter((a) => a.kind === 'image').length;
+  const audioCount = attachments.length - imageCount;
 
   const set = (changes: Partial<OrganizerItem>) => setDraft((d) => ({ ...d, ...changes }));
   const checklist = draft.checklist ?? [];
@@ -105,8 +125,21 @@ export function ItemEditor({ item, tags, onClose, onDeleted, onDuplicated, onMes
     const dueDate = draft.dueDate ?? toISODate(new Date());
     const d = fromISODate(dueDate);
     const recurrence: Recurrence =
-      kind === 'daily' ? { kind } : kind === 'weekly' ? { kind, weekday: d.getDay() } : { kind, day: d.getDate() };
+      kind === 'daily'
+        ? { kind }
+        : kind === 'weekly'
+          ? { kind, weekday: d.getDay() }
+          : kind === 'monthly'
+            ? { kind, day: d.getDate() }
+            : { kind, every: 2, unit: 'week' };
     set({ recurrence, dueDate });
+  }
+
+  /** "A cada [x] [dias/semanas/meses/anos]" */
+  function setEvery(every: number, unit: IntervalUnit) {
+    const dueDate = draft.dueDate ?? toISODate(new Date());
+    const anchorDay = unit === 'month' || unit === 'year' ? fromISODate(dueDate).getDate() : undefined;
+    set({ recurrence: { kind: 'interval', every, unit, ...(anchorDay ? { anchorDay } : {}) }, dueDate });
   }
 
   function setDate(value: string) {
@@ -115,7 +148,13 @@ export function ItemEditor({ item, tags, onClose, onDeleted, onDuplicated, onMes
     const r = draft.recurrence;
     // Mantém a recorrência coerente com a nova data.
     const recurrence: Recurrence | undefined =
-      r?.kind === 'weekly' ? { kind: 'weekly', weekday: d.getDay() } : r?.kind === 'monthly' ? { kind: 'monthly', day: d.getDate() } : r;
+      r?.kind === 'weekly'
+        ? { kind: 'weekly', weekday: d.getDay() }
+        : r?.kind === 'monthly'
+          ? { kind: 'monthly', day: d.getDate() }
+          : r?.kind === 'interval' && r.anchorDay
+            ? { ...r, anchorDay: d.getDate() }
+            : r;
     set({ dueDate: value, recurrence });
   }
 
@@ -124,7 +163,7 @@ export function ItemEditor({ item, tags, onClose, onDeleted, onDuplicated, onMes
     if (!text) return;
     setChecklist([...checklist, { id: crypto.randomUUID(), text, done: false }]);
     setNewEntry('');
-    newEntryRef.current?.focus();
+    document.getElementById(NEW_ENTRY_ID)?.focus();
   }
 
   function toggleTag(id: string) {
@@ -142,7 +181,10 @@ export function ItemEditor({ item, tags, onClose, onDeleted, onDuplicated, onMes
 
   const status = simpleStatus(draft.status);
 
+  const interval = draft.recurrence?.kind === 'interval' ? draft.recurrence : null;
+
   return (
+    <>
     <Sheet
       title="Editar nota"
       full
@@ -245,31 +287,64 @@ export function ItemEditor({ item, tags, onClose, onDeleted, onDuplicated, onMes
               <option value="daily">Todo dia</option>
               <option value="weekly">Toda semana</option>
               <option value="monthly">Todo mês</option>
+              <option value="interval">Personalizado…</option>
             </select>
           </label>
+          {interval && (
+            <div className="col-span-2 flex items-center gap-2">
+              <span className="shrink-0 text-[15px] text-slate-700 dark:text-slate-200">A cada</span>
+              <input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={999}
+                value={interval.every}
+                onChange={(e) => {
+                  const n = Math.min(999, Math.max(1, Math.floor(Number(e.target.value) || 1)));
+                  setEvery(n, interval.unit);
+                }}
+                aria-label="Intervalo"
+                className={`${input} w-20 text-center`}
+              />
+              <select value={interval.unit} onChange={(e) => setEvery(interval.every, e.target.value as IntervalUnit)} aria-label="Unidade" className={input}>
+                {UNITS.map((u) => (
+                  <option key={u} value={u}>
+                    {unitName(u, interval.every)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </section>
 
         <section>
           <span className={label}>Checklist</span>
           <ul className="space-y-1">
             {checklist.map((c) => (
-              <li key={c.id} className="flex items-center gap-2">
+              <li key={c.id} className="flex items-start gap-2">
                 <button
                   type="button"
                   onClick={() => setChecklist(checklist.map((x) => (x.id === c.id ? { ...x, done: !x.done } : x)))}
                   aria-label={c.done ? 'Desmarcar' : 'Marcar como feito'}
-                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2 ${
+                  className={`mt-1.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2 ${
                     c.done ? 'border-emerald-500 bg-emerald-500' : 'border-slate-300 dark:border-slate-500'
                   }`}
                 >
                   {c.done && <Check size={14} className="text-white" />}
                 </button>
-                <input
+                <AutoTextarea
                   value={c.text}
-                  onChange={(e) => setChecklist(checklist.map((x) => (x.id === c.id ? { ...x, text: e.target.value } : x)))}
+                  onChange={(e) => setChecklist(checklist.map((x) => (x.id === c.id ? { ...x, text: e.target.value.replace(/\n/g, ' ') } : x)))}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      document.getElementById(NEW_ENTRY_ID)?.focus();
+                    }
+                  }}
+                  enterKeyHint="next"
                   aria-label="Ação do checklist"
                   style={{ fontSize: 'calc(15px * var(--nota-fs, 1))' }}
-                  className={`min-w-0 flex-1 border-0 border-b border-transparent bg-transparent px-1 py-1.5 focus:border-sky-500 focus:outline-none ${
+                  className={`min-w-0 flex-1 resize-none overflow-hidden break-words border-0 border-b border-transparent bg-transparent px-1 py-1.5 leading-snug focus:border-sky-500 focus:outline-none ${
                     c.done ? 'text-slate-400 line-through' : 'text-slate-900 dark:text-slate-100'
                   }`}
                 />
@@ -277,19 +352,19 @@ export function ItemEditor({ item, tags, onClose, onDeleted, onDuplicated, onMes
                   type="button"
                   onClick={() => setChecklist(checklist.filter((x) => x.id !== c.id))}
                   aria-label="Remover ação"
-                  className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 active:bg-slate-100 dark:active:bg-slate-800"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-400 active:bg-slate-100 dark:active:bg-slate-800"
                 >
                   <X size={16} />
                 </button>
               </li>
             ))}
           </ul>
-          <div className="mt-1 flex items-center gap-2">
-            <Plus size={18} className="ml-0.5 shrink-0 text-slate-400" />
-            <input
-              ref={newEntryRef}
+          <div className="mt-1 flex items-start gap-2">
+            <Plus size={18} className="mt-2 ml-0.5 shrink-0 text-slate-400" />
+            <AutoTextarea
+              id={NEW_ENTRY_ID}
               value={newEntry}
-              onChange={(e) => setNewEntry(e.target.value)}
+              onChange={(e) => setNewEntry(e.target.value.replace(/\n/g, ' '))}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   e.preventDefault();
@@ -298,7 +373,7 @@ export function ItemEditor({ item, tags, onClose, onDeleted, onDuplicated, onMes
               }}
               enterKeyHint="next"
               placeholder="Adicionar ação"
-              className="min-w-0 flex-1 border-0 border-b border-slate-200 bg-transparent px-1 py-1.5 text-[15px] text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none dark:border-slate-700 dark:text-slate-100"
+              className="min-w-0 flex-1 resize-none overflow-hidden break-words border-0 border-b border-slate-200 bg-transparent px-1 py-1.5 text-[15px] leading-snug text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none dark:border-slate-700 dark:text-slate-100"
             />
           </div>
         </section>
@@ -338,16 +413,47 @@ export function ItemEditor({ item, tags, onClose, onDeleted, onDuplicated, onMes
 
         <section>
           <span className={label}>Anotações</span>
-          <textarea
-            value={draft.notes ?? ''}
-            onChange={(e) => set({ notes: e.target.value })}
-            rows={5}
-            placeholder="Detalhes, telefones, links…"
-            style={{ fontSize: 'calc(16px * var(--nota-fs, 1))' }}
-            className={`${input} resize-y`}
-          />
+          <button
+            type="button"
+            onClick={() => setNotesOpen(true)}
+            className="flex w-full items-start gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-left active:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:active:bg-slate-700"
+          >
+            <span className="min-w-0 flex-1">
+              <span
+                style={{ fontSize: 'calc(16px * var(--nota-fs, 1))' }}
+                className={`line-clamp-5 block whitespace-pre-wrap break-words ${draft.notes?.trim() ? 'text-slate-900 dark:text-slate-100' : 'text-slate-400'}`}
+              >
+                {draft.notes?.trim() ? draft.notes : 'Detalhes, telefones, links, fotos, áudios…'}
+              </span>
+              {attachments.length > 0 && (
+                <span className="mt-1.5 flex gap-3 text-xs text-slate-500 dark:text-slate-400">
+                  {imageCount > 0 && (
+                    <span className="inline-flex items-center gap-1">
+                      <ImageIcon size={14} /> {imageCount} {imageCount === 1 ? 'imagem' : 'imagens'}
+                    </span>
+                  )}
+                  {audioCount > 0 && (
+                    <span className="inline-flex items-center gap-1">
+                      <Mic size={14} /> {audioCount} {audioCount === 1 ? 'áudio' : 'áudios'}
+                    </span>
+                  )}
+                </span>
+              )}
+            </span>
+            <ChevronRight size={18} className="mt-0.5 shrink-0 text-slate-400" />
+          </button>
         </section>
       </div>
     </Sheet>
+    {notesOpen && (
+      <NotesEditor
+        itemId={item.id}
+        value={draft.notes ?? ''}
+        onChange={(notes) => set({ notes })}
+        onClose={() => setNotesOpen(false)}
+        onMessage={onMessage}
+      />
+    )}
+    </>
   );
 }

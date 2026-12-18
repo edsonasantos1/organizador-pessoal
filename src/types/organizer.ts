@@ -8,7 +8,11 @@ export type ItemStatus =
 export type Recurrence =
   | { kind: 'daily' }
   | { kind: 'weekly'; weekday: number } // 0 = domingo ... 6 = sábado
-  | { kind: 'monthly'; day: number }; // 1..31
+  | { kind: 'monthly'; day: number } // 1..31
+  /** Personalizada: "A cada N dias/semanas/meses/anos", contando a partir da data da nota. */
+  | { kind: 'interval'; every: number; unit: IntervalUnit; anchorDay?: number };
+
+export type IntervalUnit = 'day' | 'week' | 'month' | 'year';
 
 export interface ChecklistEntry {
   id: string;
@@ -33,6 +37,18 @@ export interface OrganizerItem {
   createdAt: number;
   updatedAt: number;
   deleted: boolean;
+}
+
+/** Foto, imagem ou gravação de áudio anexada às anotações de uma nota. */
+export interface Attachment {
+  id: string;
+  itemId: string;
+  kind: 'image' | 'audio';
+  mime: string;
+  blob: Blob;
+  /** Duração da gravação, em segundos (só áudio). */
+  duration?: number;
+  createdAt: number;
 }
 
 export type TagColor =

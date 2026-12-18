@@ -1,4 +1,5 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
+import { useBackClose } from '../hooks/useBackClose';
 import { X } from 'lucide-react';
 
 interface Props {
@@ -12,21 +13,7 @@ interface Props {
 
 /** Painel que sobe de baixo. Fecha no X, tocando fora ou com o botão Voltar do Android. */
 export function Sheet({ title, onClose, children, footer, full }: Props) {
-  const closeRef = useRef(onClose);
-  useEffect(() => {
-    closeRef.current = onClose;
-  });
-
-  useEffect(() => {
-    // Botão "Voltar" do Android fecha o painel em vez de sair do app.
-    window.history.pushState({ sheet: true }, '');
-    const onPop = () => closeRef.current();
-    window.addEventListener('popstate', onPop);
-    return () => {
-      window.removeEventListener('popstate', onPop);
-      if (window.history.state?.sheet) window.history.back();
-    };
-  }, []);
+  useBackClose(onClose);
 
   return (
     <div className="fixed inset-0 z-30 flex flex-col justify-end bg-black/40" onClick={onClose}>

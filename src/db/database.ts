@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
-import type { ChecklistEntry, OrganizerItem, Tag } from '../types/organizer';
+import type { Attachment, ChecklistEntry, OrganizerItem, Tag } from '../types/organizer';
 import type { ParsedCapture } from '../lib/parseCapture';
 import { nextOccurrence } from '../lib/recurrence';
 import { DEFAULT_TAGS, LEGACY_TAGS, TAG_COLORS, findTag } from '../lib/tags';
@@ -8,6 +8,7 @@ export const db = new Dexie('OrganizadorPessoal') as Dexie & {
   items: EntityTable<OrganizerItem, 'id'>;
   tags: EntityTable<Tag, 'id'>;
   meta: EntityTable<{ key: string; value: number }, 'key'>;
+  attachments: EntityTable<Attachment, 'id'>;
 };
 
 db.version(1).stores({
@@ -40,9 +41,24 @@ db.version(2)
 // v3: tabela de metadados (data do último backup, último aviso), lida também pelo service worker.
 db.version(3).stores({ meta: 'key' });
 
+// v4: anexos das anotações (fotos, imagens e áudios), guardados como Blob.
+db.version(4).stores({ attachments: 'id, itemId, createdAt' });
+
 db.on('populate', async (tx) => {
   await tx.table('tags').bulkAdd(makeTags(DEFAULT_TAGS));
 });
+
+// ---------- Anexos ----------
+
+export async function addAttachment(a: Omit<Attachment, 'id' | 'createdAt'>): Promise<Attachment> {
+  const att: Attachment = { ...a, id: crypto.randomUUID(), createdAt: Date.now() };
+  await db.attachments.add(att);
+  return att;
+}
+
+export async function deleteAttachment(id: string): Promise<void> {
+  await db.attachments.delete(id);
+}
 
 // ---------- Etiquetas ----------
 
@@ -162,7 +178,11 @@ export async function duplicateItem(item: OrganizerItem): Promise<OrganizerItem>
     updatedAt: now,
     deleted: false,
   };
-  await db.items.add(copy);
+  await db.transaction('rw', db.items, db.attachments, async () => {
+    await db.items.add(copy);
+    const atts = await db.attachments.where('itemId').equals(item.id).toArray();
+    await db.attachments.bulkAdd(atts.map((a) => ({ ...a, id: crypto.randomUUID(), itemId: copy.id })));
+  });
   return copy;
 }
 
